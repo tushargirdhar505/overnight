@@ -1,0 +1,81 @@
+/// What an agent session is doing right now.
+public enum SessionState: Equatable, Sendable {
+    /// Open, but the agent finished its turn (or hasn't started). Does not keep the Mac awake.
+    case idle
+    /// The agent is running prompts or tools.
+    case working
+    /// The agent asked for the user's attention (e.g. a permission prompt). Still keeps the Mac awake.
+    case waitingForUser
+
+    var keepsMacAwake: Bool { self != .idle }
+}
+
+public struct TrackedSession: Equatable, Sendable {
+    public let id: String
+    public internal(set) var state: SessionState
+    public internal(set) var cwd: String?
+    public let startedAt: ContinuousClock.Instant
+    public internal(set) var lastSeen: ContinuousClock.Instant
+    public internal(set) var toolUseCount: Int
+    public internal(set) var lastToolName: String?
+}
+
+/// Tracks agent sessions from hook events. A value type: the app wraps it in an actor.
+/// Time is always passed in, so tests never wait on a real clock.
+public struct SessionTracker: Sendable {
+    public let staleAfter: Duration
+    public private(set) var sessions: [String: TrackedSession] = [:]
+
+    public init(staleAfter: Duration = .seconds(30 * 60)) {
+        self.staleAfter = staleAfter
+    }
+
+    /// Sessions that should keep the Mac awake.
+    public var workingCount: Int {
+        sessions.values.filter { $0.state.keepsMacAwake }.count
+    }
+
+    public mutating func record(_ event: HookEvent, at time: ContinuousClock.Instant) {
+        if event.kind == .sessionEnd {
+            sessions[event.sessionID] = nil
+            return
+        }
+
+        var session = sessions[event.sessionID] ?? TrackedSession(
+            id: event.sessionID, state: .idle, cwd: nil,
+            startedAt: time, lastSeen: time, toolUseCount: 0, lastToolName: nil
+        )
+
+        session.lastSeen = max(session.lastSeen, time)
+        if session.cwd == nil { session.cwd = event.cwd }
+        if let next = Self.nextState(for: event.kind) { session.state = next }
+        if event.kind == .preToolUse {
+            session.toolUseCount += 1
+            session.lastToolName = event.toolName ?? session.lastToolName
+        }
+
+        sessions[event.sessionID] = session
+    }
+
+    /// Removes sessions with no events for `staleAfter` (crashed without SessionEnd).
+    /// Returns the removed IDs, sorted.
+    @discardableResult
+    public mutating func pruneStale(now: ContinuousClock.Instant) -> [String] {
+        let stale = sessions.values
+            .filter { now - $0.lastSeen >= staleAfter }
+            .map(\.id)
+            .sorted()
+        for id in stale { sessions[id] = nil }
+        return stale
+    }
+
+    /// `nil` means "leave the state unchanged".
+    private static func nextState(for kind: HookEventKind) -> SessionState? {
+        switch kind {
+        case .sessionStart, .stop: .idle
+        case .userPromptSubmit, .preToolUse, .postToolUse: .working
+        case .notification: .waitingForUser
+        case .sessionEnd, .other: nil
+        }
+    }
+}
