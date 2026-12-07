@@ -13,9 +13,11 @@ Sources/LidlessCore/      Pure logic (no UI, no root, no network)
   BridgeProtocol.swift    Bridge ↔ app messages: one JSON object per line
   HookOutput.swift        Turn the app's answer into Claude Code hook output (fail-safe)
   UnixSocket.swift        Local Unix socket server (app) and client (bridge)
+  BridgeRunner.swift      Bridge logic: config, payload shrinking, fail-safe flow
+Sources/lidless-bridge/   The hook program Claude Code runs (stdin → stdout, always exit 0)
 Tests/LidlessCoreTests/   Unit tests (Swift Testing)
 Tests/IntegrationTests/   Real components wired together (hook JSON → tracker → policy,
-                          real sockets in temp folders)
+                          real sockets in temp folders, the real bridge binary)
 spikes/                   One-off hardware experiments (run by hand)
 ```
 
