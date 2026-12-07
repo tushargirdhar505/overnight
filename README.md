@@ -16,7 +16,18 @@ Sources/LidlessCore/      Pure logic (no UI, no root, no network)
 Tests/LidlessCoreTests/   Unit tests (Swift Testing)
 Tests/IntegrationTests/   Real components wired together (hook JSON → tracker → policy,
                           real sockets in temp folders)
+spikes/                   One-off hardware experiments (run by hand)
 ```
+
+## Spikes
+
+`spikes/lid-closed-test.sh` checks that `pmset -a disablesleep 1` keeps the Mac
+running with the lid closed. It needs the charger and your password, and always
+restores normal sleep at the end. Try `--dry-run` first.
+
+Result on a MacBook Air M1 (macOS 27.2.1, on AC): **pass**. Normal settings slept
+on lid close (`Clamshell Sleep` in `pmset -g log`); with sleep disabled, the Mac
+logged every 5–8 s for 80 s with the lid closed and stayed online.
 
 ## Develop
 
