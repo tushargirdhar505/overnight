@@ -15,9 +15,11 @@ let package = Package(
         // The tiny program Claude Code runs as a hook.
         .executableTarget(name: "lidless-bridge", dependencies: ["LidlessCore"]),
         .executableTarget(name: "lidless", dependencies: ["LidlessCore"]),
-        .testTarget(name: "LidlessCoreTests", dependencies: ["LidlessCore"]),
+        // Fakes shared by both test targets (not part of any product).
+        .target(name: "LidlessTestSupport", dependencies: ["LidlessCore"]),
+        .testTarget(name: "LidlessCoreTests", dependencies: ["LidlessCore", "LidlessTestSupport"]),
         // Several real components wired together (no fakes between them).
         // Depends on lidless-bridge so the binary is built before these tests run.
-        .testTarget(name: "IntegrationTests", dependencies: ["LidlessCore", "lidless-bridge", "lidless"]),
+        .testTarget(name: "IntegrationTests", dependencies: ["LidlessCore", "LidlessTestSupport", "lidless-bridge", "lidless"]),
     ]
 )

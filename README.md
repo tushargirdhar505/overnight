@@ -17,8 +17,14 @@ Sources/LidlessCore/      Pure logic (no UI, no root, no network)
   HookInstaller.swift     Add/remove lidless-bridge in Claude Code's settings JSON (only our entries)
   ClaudeSettingsFile.swift  Safe file edits: backup, atomic replace, symlinks, permissions
   LidlessCLI.swift        The `lidless` command's logic
+  Watchdog.swift          Root helper's lease: awake only while the app keeps renewing
+  HelperProtocol.swift    App ↔ root helper messages (versioned JSON)
+  HelperService.swift     Root helper's brain: watchdog + reconcile loop (retries failed pmset)
+  HeartbeatPlanner.swift  App side: policy decision → keepAwake / allowSleep messages
+  Pmset.swift             pmset arguments and output parsing
 Sources/lidless-bridge/   The hook program Claude Code runs (stdin → stdout, always exit 0)
 Sources/lidless/          Command-line helper (`lidless hooks install|uninstall|status`)
+Sources/LidlessTestSupport/  Fakes shared by the test targets (not shipped)
 Tests/LidlessCoreTests/   Unit tests (Swift Testing)
 Tests/IntegrationTests/   Real components wired together (hook JSON → tracker → policy,
                           real sockets in temp folders, the real bridge binary)
@@ -38,6 +44,18 @@ Install backs up the previous file to `settings.json.lidless-backup`, leaves eve
 setting and hook alone, and refuses to touch a settings file that isn't valid JSON.
 `CLAUDE_CONFIG_DIR` is honoured. Without the Lidless app running, the bridge does nothing
 and Claude Code behaves exactly as before.
+
+## How the Mac is kept awake, safely
+
+A small root helper runs `pmset -a disablesleep 1|0`. It doesn't trust the app:
+
+- **Lease.** The app asks for 90 s of "keep awake" and renews every 30 s. If the app
+  crashes, hangs or is killed, the lease runs out and the helper turns sleep back on.
+- **Backstop.** The helper refuses (and ends any lease) at ≤ 5% battery on battery power,
+  or at critical heat, whatever the app says.
+- **Reconcile.** Every few seconds the helper compares what it wants with what it last
+  applied successfully, and retries a failed `pmset` call.
+- **Start and stop.** On start and on exit the helper always turns sleep back on.
 
 ## Spikes
 
