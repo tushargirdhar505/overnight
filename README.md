@@ -29,6 +29,9 @@ Sources/LidlessSystem/    macOS adapters, tested against the real system
   CodeSigning.swift       Code-signing requirements and "who signed me"
   HelperXPC.swift         App ↔ helper XPC; each side checks the other's signature
   HelperStartup.swift     Helper refuses to start unless root and team-signed
+  AppCommands.swift       The app's terminal commands (install helper, keep-awake, status)
+  SMAppServiceInstaller.swift  Registers the helper with launchd via SMAppService
+Sources/LidlessApp/       Lidless.app's main executable
 Sources/lidless-helper/   The root helper (launchd + SMAppService)
 Sources/lidless-bridge/   The hook program Claude Code runs (stdin → stdout, always exit 0)
 Sources/lidless/          Command-line helper (`lidless hooks install|uninstall|status`)
@@ -37,6 +40,8 @@ Tests/LidlessCoreTests/   Unit tests (Swift Testing)
 Tests/LidlessSystemTests/ System adapter tests: fakes plus real pmset (read-only), battery, XPC
 Tests/IntegrationTests/   Real components wired together (hook JSON → tracker → policy,
                           real sockets in temp folders, the real bridge binary)
+Resources/                Info.plist and the helper's launchd plist (copied into Lidless.app)
+scripts/build-app.sh      Assemble and sign Lidless.app
 spikes/                   One-off hardware experiments (run by hand)
 ```
 
@@ -68,6 +73,25 @@ A small root helper runs `pmset -a disablesleep 1|0`. It doesn't trust the app:
 - **Who may talk to it.** Over XPC, the helper accepts only the Lidless app signed by the
   same Apple team, and the app accepts only the matching signed helper.
 
+## Build and install the app
+
+You need an "Apple Development" signing certificate (Xcode → Settings → Accounts →
+Manage Certificates; a free Apple ID works). The root helper refuses to run unsigned.
+
+```bash
+security find-identity -v -p codesigning            # copy your identity's hash or name
+scripts/build-app.sh --identity "Apple Development: …"
+build/Lidless.app/Contents/MacOS/Lidless helper install   # then approve in System Settings
+build/Lidless.app/Contents/MacOS/Lidless keep-awake 60
+build/Lidless.app/Contents/MacOS/Lidless helper uninstall
+```
+
+Inside the bundle, `lidless` and `lidless-bridge` live in `Contents/Helpers/`: macOS file
+names ignore case, so `Contents/MacOS/lidless` would overwrite the app's `Lidless`.
+
+Emergency off switch, whatever state things are in: `sudo pmset -a disablesleep 0`, and
+remove Lidless under System Settings → General → Login Items.
+
 ## Spikes
 
 `spikes/lid-closed-test.sh` checks that `pmset -a disablesleep 1` keeps the Mac
@@ -77,6 +101,12 @@ restores normal sleep at the end. Try `--dry-run` first.
 Result on a MacBook Air M1 (macOS 27.2.1, on AC): **pass**. Normal settings slept
 on lid close (`Clamshell Sleep` in `pmset -g log`); with sleep disabled, the Mac
 logged every 5–8 s for 80 s with the lid closed and stayed online.
+
+`spikes/helper-lid-test.sh` repeats it through the installed app and root helper (no sudo).
+Result on the same Mac: **pass**. 21 closed-lid checks, max gap 8 s, normal sleep restored
+afterwards. The network dropped for ~20 s about 110 s after closing (no sleep in the power
+log); to investigate with the offline guard. Killing the app with `kill -9` mid-run: the
+helper restored sleep on its own 85 s later.
 
 ## Develop
 

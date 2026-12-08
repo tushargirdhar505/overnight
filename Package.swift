@@ -19,12 +19,14 @@ let package = Package(
         .executableTarget(name: "lidless", dependencies: ["LidlessCore"]),
         // The root helper (launchd + SMAppService). Refuses to run unless root and team-signed.
         .executableTarget(name: "lidless-helper", dependencies: ["LidlessCore", "LidlessSystem"]),
+        // Lidless.app's main executable (copied in as Contents/MacOS/Lidless by scripts/build-app.sh).
+        .executableTarget(name: "LidlessApp", dependencies: ["LidlessCore", "LidlessSystem"]),
         // Fakes shared by both test targets (not part of any product).
         .target(name: "LidlessTestSupport", dependencies: ["LidlessCore"]),
         .testTarget(name: "LidlessSystemTests", dependencies: ["LidlessSystem", "LidlessCore", "LidlessTestSupport"]),
         .testTarget(name: "LidlessCoreTests", dependencies: ["LidlessCore", "LidlessTestSupport"]),
         // Several real components wired together (no fakes between them).
         // Depends on lidless-bridge so the binary is built before these tests run.
-        .testTarget(name: "IntegrationTests", dependencies: ["LidlessCore", "LidlessTestSupport", "lidless-bridge", "lidless", "lidless-helper"]),
+        .testTarget(name: "IntegrationTests", dependencies: ["LidlessCore", "LidlessTestSupport", "lidless-bridge", "lidless", "lidless-helper", "LidlessApp"]),
     ]
 )

@@ -6,6 +6,7 @@ public enum HelperIdentity {
     public static let machServiceName = "dev.lidless.helper"
     public static let helperIdentifier = "dev.lidless.helper"
     public static let appIdentifier = "dev.lidless.app"
+    public static let launchdPlistName = "dev.lidless.helper.plist"
 }
 
 /// The whole XPC surface: one method, opaque bytes. Messages are `HelperMessages` JSON,
