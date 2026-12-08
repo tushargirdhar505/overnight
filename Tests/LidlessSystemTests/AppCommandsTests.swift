@@ -70,6 +70,15 @@ struct AppCommandsTests {
         var output: String { lines.get().joined(separator: "\n") }
     }
 
+    @Test("Which launches are terminal commands (everything else starts the menu bar app)", arguments: [
+        ([String](), false), (["helper", "status"], true), (["status"], true), (["keep-awake", "5"], true),
+        (["allow-sleep"], true), (["--help"], true), (["help"], true),
+        (["-NSDocumentRevisionsDebugMode", "YES"], false), (["-psn_0_12345"], false),
+    ])
+    func isCommand(args: [String], expected: Bool) {
+        #expect(AppCommands.isCommand(args) == expected)
+    }
+
     @Test("Usage on no arguments")
     func usage() async {
         let run = Run()

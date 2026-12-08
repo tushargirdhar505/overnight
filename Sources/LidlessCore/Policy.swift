@@ -43,15 +43,18 @@ public struct PolicyInput: Equatable, Sendable {
     public let offlineFor: Duration
     public let lidClosed: Bool
     public let settings: PolicySettings
+    /// The user chose "Pause" in the menu: behave like a normal Mac.
+    public let paused: Bool
 
     public init(battery: BatteryStatus?, thermal: ThermalLevel, activeSessions: Int,
-                offlineFor: Duration, lidClosed: Bool, settings: PolicySettings) {
+                offlineFor: Duration, lidClosed: Bool, settings: PolicySettings, paused: Bool = false) {
         self.battery = battery
         self.thermal = thermal
         self.activeSessions = activeSessions
         self.offlineFor = offlineFor
         self.lidClosed = lidClosed
         self.settings = settings
+        self.paused = paused
     }
 }
 
@@ -61,6 +64,7 @@ public enum SleepReason: Equatable, Sendable {
     case idle
     case offline
     case lidClosedOnBattery
+    case paused
 }
 
 public enum PolicyDecision: Equatable, Sendable {
@@ -73,6 +77,9 @@ public enum Policy {
     public static func decide(_ input: PolicyInput) -> PolicyDecision {
         let s = input.settings
 
+        if input.paused {
+            return .allowSleep(.paused)
+        }
         if let battery = input.battery, battery.onBattery, battery.percent <= s.batteryFloor {
             return .allowSleep(.batteryLow)
         }

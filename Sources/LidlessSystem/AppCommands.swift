@@ -33,6 +33,13 @@ public struct AppCommands: Sendable {
           Lidless allow-sleep        Let the Mac sleep now
         """
     static let maxKeepAwake = 86_400
+    static let commands: Set<String> = ["helper", "status", "keep-awake", "allow-sleep", "help", "--help"]
+
+    /// A terminal command? Otherwise the app starts its menu bar UI. macOS may pass its own
+    /// flags (e.g. -NSDocumentRevisionsDebugMode from Xcode), which are not commands.
+    public static func isCommand(_ arguments: [String]) -> Bool {
+        arguments.first.map(commands.contains) ?? false
+    }
     static let messageTimeout: Duration = .seconds(5)
     static let step: Duration = .seconds(5)
 

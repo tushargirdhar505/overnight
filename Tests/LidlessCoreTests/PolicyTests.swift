@@ -139,4 +139,19 @@ struct PolicyTests {
         #expect(ThermalLevel.fair < .serious)
         #expect(ThermalLevel.serious < .critical)
     }
+
+    @Test("Paused: always let the Mac sleep, even with agents working")
+    func paused() {
+        let input = PolicyInput(battery: nil, thermal: .nominal, activeSessions: 3, offlineFor: .zero,
+                                lidClosed: false, settings: PolicySettings(), paused: true)
+        #expect(Policy.decide(input) == .allowSleep(.paused))
+    }
+
+    @Test("Not paused by default")
+    func notPausedByDefault() {
+        let input = PolicyInput(battery: nil, thermal: .nominal, activeSessions: 1, offlineFor: .zero,
+                                lidClosed: false, settings: PolicySettings())
+        #expect(!input.paused)
+        #expect(Policy.decide(input) == .stayAwake)
+    }
 }

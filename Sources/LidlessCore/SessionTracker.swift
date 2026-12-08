@@ -7,7 +7,7 @@ public enum SessionState: Equatable, Sendable {
     /// The agent asked for the user's attention (e.g. a permission prompt). Still keeps the Mac awake.
     case waitingForUser
 
-    var keepsMacAwake: Bool { self != .idle }
+    public var keepsMacAwake: Bool { self != .idle }
 }
 
 public struct TrackedSession: Equatable, Sendable {
@@ -18,6 +18,17 @@ public struct TrackedSession: Equatable, Sendable {
     public internal(set) var lastSeen: ContinuousClock.Instant
     public internal(set) var toolUseCount: Int
     public internal(set) var lastToolName: String?
+
+    public init(id: String, state: SessionState, cwd: String?, startedAt: ContinuousClock.Instant,
+                lastSeen: ContinuousClock.Instant, toolUseCount: Int, lastToolName: String?) {
+        self.id = id
+        self.state = state
+        self.cwd = cwd
+        self.startedAt = startedAt
+        self.lastSeen = lastSeen
+        self.toolUseCount = toolUseCount
+        self.lastToolName = lastToolName
+    }
 }
 
 /// Tracks agent sessions from hook events. A value type: the app wraps it in an actor.

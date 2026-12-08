@@ -30,8 +30,12 @@ Sources/LidlessSystem/    macOS adapters, tested against the real system
   HelperXPC.swift         App ↔ helper XPC; each side checks the other's signature
   HelperStartup.swift     Helper refuses to start unless root and team-signed
   AppCommands.swift       The app's terminal commands (install helper, keep-awake, status)
+  AppEngine.swift         The app's brain: hook events → sessions → policy → helper heartbeats
+  BridgeDirectory.swift   The socket's private folder (0700)
+  Readers.swift           Lid state (IOKit) and network (NWPathMonitor)
+  MenuText.swift          Every word and icon the menu shows
   SMAppServiceInstaller.swift  Registers the helper with launchd via SMAppService
-Sources/LidlessApp/       Lidless.app's main executable
+Sources/LidlessApp/       Lidless.app: menu bar UI (SwiftUI), or terminal commands when given one
 Sources/lidless-helper/   The root helper (launchd + SMAppService)
 Sources/lidless-bridge/   The hook program Claude Code runs (stdin → stdout, always exit 0)
 Sources/lidless/          Command-line helper (`lidless hooks install|uninstall|status`)
@@ -82,6 +86,7 @@ Manage Certificates; a free Apple ID works). The root helper refuses to run unsi
 security find-identity -v -p codesigning            # copy your identity's hash or name
 scripts/build-app.sh --identity "Apple Development: …"
 build/Lidless.app/Contents/MacOS/Lidless helper install   # then approve in System Settings
+open build/Lidless.app                                    # menu bar app; then "Connect to Claude Code"
 build/Lidless.app/Contents/MacOS/Lidless keep-awake 60
 build/Lidless.app/Contents/MacOS/Lidless helper uninstall
 ```

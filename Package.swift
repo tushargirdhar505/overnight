@@ -23,7 +23,7 @@ let package = Package(
         .executableTarget(name: "LidlessApp", dependencies: ["LidlessCore", "LidlessSystem"]),
         // Fakes shared by both test targets (not part of any product).
         .target(name: "LidlessTestSupport", dependencies: ["LidlessCore"]),
-        .testTarget(name: "LidlessSystemTests", dependencies: ["LidlessSystem", "LidlessCore", "LidlessTestSupport"]),
+        .testTarget(name: "LidlessSystemTests", dependencies: ["LidlessSystem", "LidlessCore", "LidlessTestSupport", "lidless-bridge"]),
         .testTarget(name: "LidlessCoreTests", dependencies: ["LidlessCore", "LidlessTestSupport"]),
         // Several real components wired together (no fakes between them).
         // Depends on lidless-bridge so the binary is built before these tests run.
