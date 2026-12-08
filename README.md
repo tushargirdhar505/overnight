@@ -22,10 +22,19 @@ Sources/LidlessCore/      Pure logic (no UI, no root, no network)
   HelperService.swift     Root helper's brain: watchdog + reconcile loop (retries failed pmset)
   HeartbeatPlanner.swift  App side: policy decision → keepAwake / allowSleep messages
   Pmset.swift             pmset arguments and output parsing
+Sources/LidlessSystem/    macOS adapters, tested against the real system
+  ProcessRunner.swift     Run a program with a timeout
+  PmsetSleepControl.swift Real pmset, with read-back (pmset exits 0 even when it refuses!)
+  SystemSafety.swift      Battery (IOKit) and heat, for the helper's own backstop
+  CodeSigning.swift       Code-signing requirements and "who signed me"
+  HelperXPC.swift         App ↔ helper XPC; each side checks the other's signature
+  HelperStartup.swift     Helper refuses to start unless root and team-signed
+Sources/lidless-helper/   The root helper (launchd + SMAppService)
 Sources/lidless-bridge/   The hook program Claude Code runs (stdin → stdout, always exit 0)
 Sources/lidless/          Command-line helper (`lidless hooks install|uninstall|status`)
 Sources/LidlessTestSupport/  Fakes shared by the test targets (not shipped)
 Tests/LidlessCoreTests/   Unit tests (Swift Testing)
+Tests/LidlessSystemTests/ System adapter tests: fakes plus real pmset (read-only), battery, XPC
 Tests/IntegrationTests/   Real components wired together (hook JSON → tracker → policy,
                           real sockets in temp folders, the real bridge binary)
 spikes/                   One-off hardware experiments (run by hand)
@@ -56,6 +65,8 @@ A small root helper runs `pmset -a disablesleep 1|0`. It doesn't trust the app:
 - **Reconcile.** Every few seconds the helper compares what it wants with what it last
   applied successfully, and retries a failed `pmset` call.
 - **Start and stop.** On start and on exit the helper always turns sleep back on.
+- **Who may talk to it.** Over XPC, the helper accepts only the Lidless app signed by the
+  same Apple team, and the app accepts only the matching signed helper.
 
 ## Spikes
 

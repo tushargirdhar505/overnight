@@ -29,3 +29,13 @@ public final class FakeWorld: @unchecked Sendable {
     public var safety: HelperSafety { get { lock.withLock { _safety } } set { lock.withLock { _safety = newValue } } }
     public func advance(_ d: Duration) { lock.withLock { _now += d } }
 }
+
+/// Tiny thread-safe box for test bookkeeping.
+public final class Locked<Value>: @unchecked Sendable {
+    private var value: Value
+    private let lock = NSLock()
+    public init(_ value: Value) { self.value = value }
+    public func get() -> Value { lock.withLock { value } }
+    public func set(_ new: Value) { lock.withLock { value = new } }
+    public func update(_ body: (inout Value) -> Void) { lock.withLock { body(&value) } }
+}

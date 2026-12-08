@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import LidlessCore
+import LidlessTestSupport
 
 /// The real `lidless` binary installs the real `lidless-bridge` into a settings file,
 /// and the command it wrote actually works when run the way Claude Code runs hooks.

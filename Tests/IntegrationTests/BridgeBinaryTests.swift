@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import LidlessCore
+import LidlessTestSupport
 
 /// Runs the real compiled `lidless-bridge` as a child process, exactly like Claude Code does:
 /// hook JSON on stdin → decision JSON on stdout + exit code.

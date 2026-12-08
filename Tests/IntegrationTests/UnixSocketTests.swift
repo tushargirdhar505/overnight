@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import LidlessCore
+import LidlessTestSupport
 
 /// Real Unix domain sockets. Every test gets its own temporary folder,
 /// so tests can run in parallel without touching each other or the real app.
@@ -267,12 +268,4 @@ func sendOffPool(payload: String, to path: String, timeout: Duration) async -> B
     }
 }
 
-/// Tiny thread-safe box for test bookkeeping.
-final class Locked<Value>: @unchecked Sendable {
-    private var value: Value
-    private let lock = NSLock()
-    init(_ value: Value) { self.value = value }
-    func get() -> Value { lock.withLock { value } }
-    func set(_ new: Value) { lock.withLock { value = new } }
-    func update(_ body: (inout Value) -> Void) { lock.withLock { body(&value) } }
-}
+
