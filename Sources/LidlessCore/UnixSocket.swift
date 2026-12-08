@@ -41,18 +41,23 @@ enum Socket {
         }
     }
 
-    /// A new stream socket. SO_NOSIGPIPE: writing to a closed peer returns an error
-    /// instead of sending SIGPIPE, which would silently kill the whole process.
+    /// A new stream socket, prepared with `configure`.
     static func make() throws -> Int32 {
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw UnixSocketError.system(call: "socket", errno: errno) }
-        disableSigpipe(fd)
+        configure(fd)
         return fd
     }
 
-    static func disableSigpipe(_ fd: Int32) {
+    /// For every socket we create or accept:
+    /// - SO_NOSIGPIPE: writing to a closed peer returns an error instead of sending
+    ///   SIGPIPE, which would silently kill the whole process.
+    /// - FD_CLOEXEC: launching any program briefly copies every descriptor without it
+    ///   into the new process, so a "closed" listener could keep accepting connections.
+    static func configure(_ fd: Int32) {
         var on: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
     }
 
     /// Connected socket, or nil if nothing is listening (missing file, stale file, bad path).
@@ -212,9 +217,14 @@ public final class UnixSocketServer: @unchecked Sendable {
         var info = stat()
         guard lstat(path, &info) == 0 else { return }  // nothing there
         guard (info.st_mode & S_IFMT) == S_IFSOCK else { throw UnixSocketError.pathOccupiedByNonSocket }
-        if let fd = Socket.connect(path: path) {
+        // A crashed server's socket can briefly look alive: launching any program copies
+        // descriptors into the new process for a few ms. A real server keeps answering,
+        // so only give up if it still answers after ~200 ms.
+        for attempt in 0..<10 {
+            guard let fd = Socket.connect(path: path) else { break }
             Darwin.close(fd)
-            throw UnixSocketError.addressInUse
+            if attempt == 9 { throw UnixSocketError.addressInUse }
+            usleep(20_000)
         }
         unlink(path)
     }
@@ -226,7 +236,7 @@ public final class UnixSocketServer: @unchecked Sendable {
             guard poll(&pfd, 1, 100) > 0 else { continue }
             let client = Darwin.accept(listenFD, nil, nil)
             guard client >= 0 else { continue }
-            Socket.disableSigpipe(client)
+            Socket.configure(client)
             serve(client)
         }
     }

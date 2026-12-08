@@ -184,6 +184,44 @@ struct UnixSocketTests {
         #expect(r.decision == .ask)
     }
 
+    @Test("After a crash, a new server always starts, even while programs are being launched")
+    func restartWhileSpawning() async throws {
+        // Launching a program briefly gives the new process a copy of our descriptors
+        // (gone within ~5 ms). A crashed server's socket can look alive during that window.
+        let stop = Locked(false)
+        let spawner = Thread {
+            while !stop.get() {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+                try? p.run()
+                p.waitUntilExit()
+            }
+        }
+        spawner.start()
+        defer { stop.set(true) }
+
+        var failures = 0
+        for _ in 0..<100 {
+            let dir = try TempDir(); defer { dir.cleanup() }
+            let crashed = answering(.none, at: dir.socketPath)
+            try crashed.start()
+            crashed.abandonForTesting()
+            let fresh = answering(.none, at: dir.socketPath)
+            do { try fresh.start(); fresh.stop() } catch { failures += 1 }
+        }
+        #expect(failures == 0, "\(failures) of 100 restarts failed")
+    }
+
+    @Test("Sockets are close-on-exec and never raise SIGPIPE")
+    func socketFlags() throws {
+        let fd = try Socket.make(); defer { close(fd) }
+        #expect(fcntl(fd, F_GETFD) & FD_CLOEXEC != 0)
+        var on: Int32 = 0
+        var len = socklen_t(MemoryLayout<Int32>.size)
+        getsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, &len)
+        #expect(on != 0)
+    }
+
     @Test("Refuses to start if the path is a regular file, and leaves that file alone")
     func refusesToDeleteRegularFile() async throws {
         let dir = try TempDir(); defer { dir.cleanup() }
