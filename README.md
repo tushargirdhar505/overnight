@@ -14,12 +14,30 @@ Sources/LidlessCore/      Pure logic (no UI, no root, no network)
   HookOutput.swift        Turn the app's answer into Claude Code hook output (fail-safe)
   UnixSocket.swift        Local Unix socket server (app) and client (bridge)
   BridgeRunner.swift      Bridge logic: config, payload shrinking, fail-safe flow
+  HookInstaller.swift     Add/remove lidless-bridge in Claude Code's settings JSON (only our entries)
+  ClaudeSettingsFile.swift  Safe file edits: backup, atomic replace, symlinks, permissions
+  LidlessCLI.swift        The `lidless` command's logic
 Sources/lidless-bridge/   The hook program Claude Code runs (stdin → stdout, always exit 0)
+Sources/lidless/          Command-line helper (`lidless hooks install|uninstall|status`)
 Tests/LidlessCoreTests/   Unit tests (Swift Testing)
 Tests/IntegrationTests/   Real components wired together (hook JSON → tracker → policy,
                           real sockets in temp folders, the real bridge binary)
 spikes/                   One-off hardware experiments (run by hand)
 ```
+
+## Hooking into Claude Code
+
+```bash
+swift build
+.build/debug/lidless hooks install     # adds lidless-bridge to ~/.claude/settings.json
+.build/debug/lidless hooks status
+.build/debug/lidless hooks uninstall   # removes only lidless's entries
+```
+
+Install backs up the previous file to `settings.json.lidless-backup`, leaves every other
+setting and hook alone, and refuses to touch a settings file that isn't valid JSON.
+`CLAUDE_CONFIG_DIR` is honoured. Without the Lidless app running, the bridge does nothing
+and Claude Code behaves exactly as before.
 
 ## Spikes
 
