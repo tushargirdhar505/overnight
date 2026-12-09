@@ -59,6 +59,7 @@ public enum MenuText {
                 parts.append("\(session.toolUseCount) tool\(session.toolUseCount == 1 ? "" : "s")")
             }
         case .waitingForUser: parts.append("waiting for you")
+        case .backgroundWork: parts.append("running in the background")
         case .idle: parts.append("idle")
         }
         return parts.joined(separator: " · ")

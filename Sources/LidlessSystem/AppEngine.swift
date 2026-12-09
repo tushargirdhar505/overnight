@@ -93,11 +93,14 @@ public actor AppEngine {
         guard let event = await receive(request.payload) else {
             return BridgeResponse(id: request.id, decision: .none)
         }
+        let r = snapshot.readings
+        Log.engine.info("hook \(String(describing: event.kind), privacy: .public) lid=\(r.lidClosed, privacy: .public) locked=\(r.screenLocked, privacy: .public) idle=\(Int(r.idleSeconds), privacy: .public)s away=\(r.userAway, privacy: .public)")
         switch event.kind {
         case .permissionRequest:
             return BridgeResponse(id: request.id, decision: .none).with(await askPhone(event, requestID: request.id))
         case .stop:
-            if let phone, snapshot.readings.userAway {
+            // Not finished while background work is still running: Claude will continue.
+            if let phone, snapshot.readings.userAway, (event.backgroundTaskCount ?? 0) == 0 {
                 await phone.notify(PhoneText.finished(folder: event.cwd.map { URL(fileURLWithPath: $0).lastPathComponent },
                                                       lastMessage: event.lastMessage))
             }
@@ -127,8 +130,13 @@ public actor AppEngine {
         let r = snapshot.readings
         let route = ApprovalRoute.decide(toolName: tool, phonePaired: await phone.isReady, enabled: phoneApprovals,
                                          lidClosed: r.lidClosed, idleSeconds: r.idleSeconds, screenLocked: r.screenLocked)
-        guard route == .phone else { return .none }
-        return await phone.approve(event, requestID: requestID)
+        guard route == .phone else {
+            Log.engine.info("approval → Mac (\(String(describing: route), privacy: .public))")
+            return .none
+        }
+        let decision = await phone.approve(event, requestID: requestID)
+        Log.engine.info("approval → phone, answer: \(decision.rawValue, privacy: .public)")
+        return decision
     }
 
     public func setPaused(_ value: Bool) async {

@@ -6,6 +6,9 @@ public enum SessionState: Equatable, Sendable {
     case working
     /// The agent asked for the user's attention (e.g. a permission prompt). Still keeps the Mac awake.
     case waitingForUser
+    /// The turn ended, but a background command or subagent is still running and Claude
+    /// will pick up its result. Keeps the Mac awake.
+    case backgroundWork
 
     public var keepsMacAwake: Bool { self != .idle }
 }
@@ -35,6 +38,8 @@ public struct TrackedSession: Equatable, Sendable {
 /// Time is always passed in, so tests never wait on a real clock.
 public struct SessionTracker: Sendable {
     public let staleAfter: Duration
+    /// Background work (a long build, a subagent) can be quiet for a long time.
+    public static let backgroundStaleAfter: Duration = .seconds(2 * 60 * 60)
     public private(set) var sessions: [String: TrackedSession] = [:]
 
     public init(staleAfter: Duration = .seconds(30 * 60)) {
@@ -59,7 +64,7 @@ public struct SessionTracker: Sendable {
 
         session.lastSeen = max(session.lastSeen, time)
         if session.cwd == nil { session.cwd = event.cwd }
-        if let next = Self.nextState(for: event.kind) { session.state = next }
+        if let next = Self.nextState(for: event) { session.state = next }
         if event.kind == .preToolUse {
             session.toolUseCount += 1
             session.lastToolName = event.toolName ?? session.lastToolName
@@ -73,7 +78,7 @@ public struct SessionTracker: Sendable {
     @discardableResult
     public mutating func pruneStale(now: ContinuousClock.Instant) -> [String] {
         let stale = sessions.values
-            .filter { now - $0.lastSeen >= staleAfter }
+            .filter { now - $0.lastSeen >= ($0.state == .backgroundWork ? Self.backgroundStaleAfter : staleAfter) }
             .map(\.id)
             .sorted()
         for id in stale { sessions[id] = nil }
@@ -81,9 +86,10 @@ public struct SessionTracker: Sendable {
     }
 
     /// `nil` means "leave the state unchanged".
-    private static func nextState(for kind: HookEventKind) -> SessionState? {
-        switch kind {
-        case .sessionStart, .stop: .idle
+    private static func nextState(for event: HookEvent) -> SessionState? {
+        switch event.kind {
+        case .stop: (event.backgroundTaskCount ?? 0) > 0 ? .backgroundWork : .idle
+        case .sessionStart: .idle
         case .userPromptSubmit, .preToolUse, .postToolUse: .working
         case .notification, .permissionRequest: .waitingForUser
         case .sessionEnd, .other: nil

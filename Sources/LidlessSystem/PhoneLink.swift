@@ -101,6 +101,7 @@ public actor PhoneLink {
                                         buttons: PhoneText.approvalButtons(token: request.token))
             if waiting[request.token] != nil { messageIDs[request.token] = id }
         } catch {
+            Log.phone.error("approval message not sent: \(String(describing: error), privacy: .public)")
             _ = desk.withdraw(requestID: request.id)
             resolve(request.token, .none)
         }
@@ -210,12 +211,21 @@ public actor PhoneLink {
 
     /// Best effort: notifications are never worth an error.
     public func notify(_ text: String) async {
-        guard let chat = pairing.pairedChatID else { return }
+        guard let chat = pairing.pairedChatID else {
+            Log.phone.info("notification skipped: no phone paired")
+            return
+        }
         await say(text, to: chat)
     }
 
     private func say(_ text: String, to chat: Int64) async {
-        _ = try? await bot?.send(chatID: chat, text: text, buttons: nil)
+        guard let bot else { return }
+        do {
+            _ = try await bot.send(chatID: chat, text: text, buttons: nil)
+            Log.phone.info("message sent")
+        } catch {
+            Log.phone.error("message not sent: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// Long-polls until cancelled, backing off after errors.
@@ -227,6 +237,7 @@ public actor PhoneLink {
                 failures = 0
                 if bot == nil { try? await Task.sleep(for: .seconds(2)) }
             } catch {
+                Log.phone.error("polling failed: \(String(describing: error), privacy: .public)")
                 failures += 1
                 var delay = min(60, 2 << min(failures, 5))
                 if case TelegramError.api(_, _, let retryAfter?) = error { delay = max(delay, retryAfter) }

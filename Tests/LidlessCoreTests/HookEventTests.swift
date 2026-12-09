@@ -171,4 +171,18 @@ struct HookEventTests {
         #expect(e.message == "Claude needs your permission")
         #expect(e.notificationType == "permission_prompt")
     }
+
+    @Test("Stop counts the background tasks still in flight")
+    func stopBackgroundTasks() throws {
+        let e = try parse("""
+        {"session_id":"s","hook_event_name":"Stop","background_tasks":[
+          {"id":"t1","type":"shell","status":"running","description":"sleep","command":"sleep 90"},
+          {"id":"t2","type":"subagent","status":"running","description":"review"}],
+         "session_crons":[]}
+        """)
+        #expect(e.backgroundTaskCount == 2)
+        #expect(try parse(#"{"session_id":"s","hook_event_name":"Stop","background_tasks":[]}"#).backgroundTaskCount == 0)
+        // Older Claude Code versions don't send the field.
+        #expect(try parse(#"{"session_id":"s","hook_event_name":"Stop"}"#).backgroundTaskCount == nil)
+    }
 }

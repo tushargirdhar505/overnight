@@ -11,11 +11,11 @@ struct SessionTrackerTests {
     }
 
     private func event(_ kind: HookEventKind, _ session: String = "s1",
-                       cwd: String? = nil, tool: String? = nil) -> HookEvent {
+                       cwd: String? = nil, tool: String? = nil, background: Int? = nil) -> HookEvent {
         HookEvent(kind: kind, sessionID: session, cwd: cwd, permissionMode: nil,
                   toolName: tool, command: nil, filePath: nil, durationMs: nil,
                   source: nil, reason: nil, toolInputJSON: nil, lastMessage: nil,
-                  message: nil, notificationType: nil)
+                  message: nil, notificationType: nil, backgroundTaskCount: background)
     }
 
     // MARK: - Lifecycle
@@ -72,6 +72,41 @@ struct SessionTrackerTests {
         #expect(tracker.sessions["s1"]?.state == .waitingForUser)
         #expect(tracker.workingCount == 1)
         #expect(tracker.sessions["s1"]?.toolUseCount == 1)
+    }
+
+    @Test("Stop with background tasks still running keeps the Mac awake")
+    func stopWithBackgroundWork() {
+        var tracker = SessionTracker()
+        tracker.record(event(.userPromptSubmit), at: at(0))
+        tracker.record(event(.stop, background: 1), at: at(1))
+        #expect(tracker.sessions["s1"]?.state == .backgroundWork)
+        #expect(tracker.workingCount == 1)
+        // Claude picks up the result, then really finishes.
+        tracker.record(event(.preToolUse, tool: "Write"), at: at(100))
+        #expect(tracker.sessions["s1"]?.state == .working)
+        tracker.record(event(.stop, background: 0), at: at(101))
+        #expect(tracker.sessions["s1"]?.state == .idle)
+        #expect(tracker.workingCount == 0)
+    }
+
+    @Test("Stop without the background field (older Claude Code) means idle")
+    func stopWithoutField() {
+        var tracker = SessionTracker()
+        tracker.record(event(.userPromptSubmit), at: at(0))
+        tracker.record(event(.stop), at: at(1))
+        #expect(tracker.sessions["s1"]?.state == .idle)
+    }
+
+    @Test("Quiet background work is given longer before it counts as crashed")
+    func backgroundStaleness() {
+        var tracker = SessionTracker()
+        tracker.record(event(.stop, "bg", background: 1), at: at(0))
+        tracker.record(event(.userPromptSubmit, "fg"), at: at(0))
+        let thirtyMin = 30 * 60
+        #expect(tracker.pruneStale(now: at(thirtyMin)) == ["fg"])
+        #expect(tracker.sessions["bg"] != nil)
+        #expect(tracker.pruneStale(now: at(Int(SessionTracker.backgroundStaleAfter.components.seconds) - 1)) == [])
+        #expect(tracker.pruneStale(now: at(Int(SessionTracker.backgroundStaleAfter.components.seconds))) == ["bg"])
     }
 
     @Test("Tool use after waiting resumes working")

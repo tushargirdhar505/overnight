@@ -150,6 +150,15 @@ struct EnginePhoneTests {
         #expect(rig.bot.sent.map(\.text) == ["✅ app finished\n\nAll tests pass."])
     }
 
+    @Test("A turn that leaves background work running is not 'finished', and the Mac stays awake")
+    func backgroundNotFinished() async {
+        let rig = Rig()
+        _ = await rig.engine.handle(rig.request("UserPromptSubmit"))
+        _ = await rig.engine.handle(rig.request("Stop", extra: #","last_assistant_message":"Waiting for sleep.","background_tasks":[{"id":"t","type":"shell","status":"running"}]"#))
+        #expect(rig.bot.sent.isEmpty)
+        #expect(await rig.engine.snapshot.decision == .stayAwake)
+    }
+
     @Test("At the Mac, finishing sends nothing")
     func finishedAtMac() async {
         let rig = Rig()

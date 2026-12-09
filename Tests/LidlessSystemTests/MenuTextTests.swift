@@ -106,6 +106,17 @@ struct MenuTextTests {
     }
 }
 
+@Suite("Background work in the menu")
+struct BackgroundMenuTextTests {
+    @Test("A session with background work says so")
+    func backgroundLine() {
+        let t = ContinuousClock.now
+        let session = TrackedSession(id: "s", state: .backgroundWork, cwd: "/Users/me/app", startedAt: t,
+                                     lastSeen: t, toolUseCount: 3, lastToolName: "Bash")
+        #expect(MenuText.sessionLine(session) == "app · running in the background")
+    }
+}
+
 @Suite("Phone status text")
 struct PhoneStatusTextTests {
     @Test("/status shows the headline, each agent and power")

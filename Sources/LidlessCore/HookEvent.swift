@@ -55,6 +55,9 @@ public struct HookEvent: Equatable, Sendable {
     /// Notification: its text and type (`permission_prompt`, `idle_prompt`, …).
     public let message: String?
     public let notificationType: String?
+    /// Stop: how many background tasks (shell commands, subagents, …) are still in flight.
+    /// nil when Claude Code doesn't send the field.
+    public let backgroundTaskCount: Int?
 
     public static func parse(_ data: Data) throws -> HookEvent {
         guard let object = try? JSONSerialization.jsonObject(with: data),
@@ -83,7 +86,8 @@ public struct HookEvent: Equatable, Sendable {
             toolInputJSON: toolInput.flatMap(compactJSON),
             lastMessage: json["last_assistant_message"] as? String,
             message: json["message"] as? String,
-            notificationType: json["notification_type"] as? String
+            notificationType: json["notification_type"] as? String,
+            backgroundTaskCount: (json["background_tasks"] as? [Any])?.count
         )
     }
 
