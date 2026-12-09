@@ -51,6 +51,7 @@ struct BridgeConfigTests {
     func defaultTimeouts() {
         let config = BridgeConfig.resolve(arguments: [], environment: [:], homeDirectory: home)
         #expect(config.timeout(for: .preToolUse) == BridgeConfig.approvalTimeout)
+        #expect(config.timeout(for: .permissionRequest) == BridgeConfig.approvalTimeout)
         for kind in [HookEventKind.sessionStart, .stop, .postToolUse, .notification, .sessionEnd, .other("X")] {
             #expect(config.timeout(for: kind) == BridgeConfig.eventTimeout)
         }

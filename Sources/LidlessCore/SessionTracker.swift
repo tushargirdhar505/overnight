@@ -85,7 +85,7 @@ public struct SessionTracker: Sendable {
         switch kind {
         case .sessionStart, .stop: .idle
         case .userPromptSubmit, .preToolUse, .postToolUse: .working
-        case .notification: .waitingForUser
+        case .notification, .permissionRequest: .waitingForUser
         case .sessionEnd, .other: nil
         }
     }

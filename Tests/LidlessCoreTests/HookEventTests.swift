@@ -131,4 +131,44 @@ struct HookEventTests {
             try parse(#"{"session_id":"","hook_event_name":"Stop"}"#)
         }
     }
+
+    // MARK: - Phase 2: phone approvals and notifications
+
+    @Test("PermissionRequest exposes the tool and a compact copy of its input")
+    func permissionRequest() throws {
+        let e = try parse("""
+        {"session_id":"s1","hook_event_name":"PermissionRequest","cwd":"/Users/me/app",
+         "permission_mode":"default","tool_name":"Bash",
+         "tool_input":{"description":"Install","command":"npm install"},
+         "permission_suggestions":[{"type":"addRules","behavior":"allow"}]}
+        """)
+        #expect(e.kind == .permissionRequest)
+        #expect(e.toolName == "Bash")
+        #expect(e.command == "npm install")
+        // Sorted keys, so the same input always reads the same on the phone.
+        #expect(e.toolInputJSON == #"{"command":"npm install","description":"Install"}"#)
+    }
+
+    @Test("Tool input that is missing or not an object gives no JSON")
+    func toolInputJSONMissing() throws {
+        #expect(try parse(#"{"session_id":"s","hook_event_name":"PermissionRequest"}"#).toolInputJSON == nil)
+        #expect(try parse(#"{"session_id":"s","hook_event_name":"PermissionRequest","tool_input":"x"}"#)
+            .toolInputJSON == nil)
+    }
+
+    @Test("Stop exposes Claude's last message")
+    func stopLastMessage() throws {
+        let e = try parse(#"{"session_id":"s","hook_event_name":"Stop","last_assistant_message":"All done."}"#)
+        #expect(e.lastMessage == "All done.")
+    }
+
+    @Test("Notification exposes its message and type")
+    func notificationFields() throws {
+        let e = try parse("""
+        {"session_id":"s","hook_event_name":"Notification","message":"Claude needs your permission",
+         "notification_type":"permission_prompt"}
+        """)
+        #expect(e.message == "Claude needs your permission")
+        #expect(e.notificationType == "permission_prompt")
+    }
 }

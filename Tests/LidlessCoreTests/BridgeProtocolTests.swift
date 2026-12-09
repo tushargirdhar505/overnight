@@ -128,4 +128,42 @@ struct HookOutputTests {
         let inner = try decision(HookOutput.from(outcome, eventKind: .preToolUse))
         #expect(inner["permissionDecision"] as? String == "deny")
     }
+
+    // MARK: - PermissionRequest (phone approvals)
+
+    @Test("Allow on PermissionRequest becomes decision.behavior allow")
+    func permissionAllow() throws {
+        let inner = try decision(HookOutput.forDecision(.allow, reason: "Allowed from phone",
+                                                        eventKind: .permissionRequest))
+        #expect(inner["hookEventName"] as? String == "PermissionRequest")
+        let d = try #require(inner["decision"] as? [String: Any])
+        #expect(d["behavior"] as? String == "allow")
+        // "message" is only valid for deny.
+        #expect(d["message"] == nil)
+        #expect(inner["permissionDecision"] == nil)
+    }
+
+    @Test("Deny on PermissionRequest tells Claude why and does not stop it")
+    func permissionDeny() throws {
+        let inner = try decision(HookOutput.forDecision(.deny, reason: "Denied from phone",
+                                                        eventKind: .permissionRequest))
+        let d = try #require(inner["decision"] as? [String: Any])
+        #expect(d["behavior"] as? String == "deny")
+        #expect(d["message"] as? String == "Denied from phone")
+        #expect(d["interrupt"] == nil)
+    }
+
+    @Test("Ask and none on PermissionRequest print nothing, so the Mac shows its normal dialog",
+          arguments: [BridgeDecision.ask, .none])
+    func permissionPassThrough(d: BridgeDecision) {
+        let out = HookOutput.forDecision(d, reason: "x", eventKind: .permissionRequest)
+        #expect(out == .passThrough)
+    }
+
+    @Test("PermissionRequest failures fall back to the Mac's dialog", arguments: [
+        BridgeOutcome.appUnavailable, .timedOut, .protocolError,
+    ])
+    func permissionFailSafe(outcome: BridgeOutcome) {
+        #expect(HookOutput.from(outcome, eventKind: .permissionRequest) == .passThrough)
+    }
 }

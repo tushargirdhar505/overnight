@@ -14,7 +14,8 @@ struct SessionTrackerTests {
                        cwd: String? = nil, tool: String? = nil) -> HookEvent {
         HookEvent(kind: kind, sessionID: session, cwd: cwd, permissionMode: nil,
                   toolName: tool, command: nil, filePath: nil, durationMs: nil,
-                  source: nil, reason: nil)
+                  source: nil, reason: nil, toolInputJSON: nil, lastMessage: nil,
+                  message: nil, notificationType: nil)
     }
 
     // MARK: - Lifecycle
@@ -61,6 +62,16 @@ struct SessionTrackerTests {
         tracker.record(event(.notification), at: at(1))
         #expect(tracker.sessions["s1"]?.state == .waitingForUser)
         #expect(tracker.workingCount == 1)
+    }
+
+    @Test("A permission request waits for the user, keeps the Mac awake, and is not a tool use")
+    func permissionRequestWaits() {
+        var tracker = SessionTracker()
+        tracker.record(event(.preToolUse, tool: "Bash"), at: at(0))
+        tracker.record(event(.permissionRequest, tool: "Bash"), at: at(1))
+        #expect(tracker.sessions["s1"]?.state == .waitingForUser)
+        #expect(tracker.workingCount == 1)
+        #expect(tracker.sessions["s1"]?.toolUseCount == 1)
     }
 
     @Test("Tool use after waiting resumes working")

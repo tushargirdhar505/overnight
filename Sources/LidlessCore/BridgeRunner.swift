@@ -45,7 +45,10 @@ public struct BridgeConfig: Equatable, Sendable {
 
     public func timeout(for kind: HookEventKind) -> Duration {
         if let timeoutOverride { return timeoutOverride }
-        return kind == .preToolUse ? Self.approvalTimeout : Self.eventTimeout
+        switch kind {
+        case .preToolUse, .permissionRequest: return Self.approvalTimeout
+        default: return Self.eventTimeout
+        }
     }
 }
 

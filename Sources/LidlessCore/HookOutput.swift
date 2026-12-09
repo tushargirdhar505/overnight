@@ -17,7 +17,8 @@ public struct HookOutput: Equatable, Sendable {
 
     public static func forDecision(_ decision: BridgeDecision, reason: String?,
                                    eventKind: HookEventKind) -> HookOutput {
-        // Only PreToolUse can approve or block a tool call.
+        if eventKind == .permissionRequest { return permissionRequest(decision, reason: reason) }
+        // Otherwise only PreToolUse can approve or block a tool call.
         guard eventKind == .preToolUse, decision != .none else { return .passThrough }
 
         var inner: [String: Any] = [
@@ -26,7 +27,24 @@ public struct HookOutput: Equatable, Sendable {
         ]
         if let reason { inner["permissionDecisionReason"] = reason }
 
-        let object: [String: Any] = ["hookSpecificOutput": inner]
+        return encode(["hookSpecificOutput": inner])
+    }
+
+    /// PermissionRequest only knows allow and deny. Anything else prints nothing, so the
+    /// Mac shows its normal permission dialog.
+    private static func permissionRequest(_ decision: BridgeDecision, reason: String?) -> HookOutput {
+        var inner: [String: Any]
+        switch decision {
+        case .allow: inner = ["behavior": "allow"]
+        case .deny:
+            inner = ["behavior": "deny"]
+            if let reason { inner["message"] = reason }
+        case .ask, .none: return .passThrough
+        }
+        return encode(["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": inner]])
+    }
+
+    private static func encode(_ object: [String: Any]) -> HookOutput {
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
               let text = String(data: data, encoding: .utf8) else { return .passThrough }
         return HookOutput(stdout: text, exitCode: 0)

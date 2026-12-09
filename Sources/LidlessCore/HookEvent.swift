@@ -5,6 +5,8 @@ public enum HookEventKind: Equatable, Sendable {
     case sessionStart
     case userPromptSubmit
     case preToolUse
+    /// Claude Code is about to ask the user for permission (only then, not on every tool call).
+    case permissionRequest
     case postToolUse
     case notification
     case stop
@@ -17,6 +19,7 @@ public enum HookEventKind: Equatable, Sendable {
         case "SessionStart": self = .sessionStart
         case "UserPromptSubmit": self = .userPromptSubmit
         case "PreToolUse": self = .preToolUse
+        case "PermissionRequest": self = .permissionRequest
         case "PostToolUse": self = .postToolUse
         case "Notification": self = .notification
         case "Stop": self = .stop
@@ -45,6 +48,13 @@ public struct HookEvent: Equatable, Sendable {
     public let durationMs: Int?
     public let source: String?
     public let reason: String?
+    /// `tool_input` as compact JSON with sorted keys, for showing on the phone.
+    public let toolInputJSON: String?
+    /// Stop: what Claude last said.
+    public let lastMessage: String?
+    /// Notification: its text and type (`permission_prompt`, `idle_prompt`, …).
+    public let message: String?
+    public let notificationType: String?
 
     public static func parse(_ data: Data) throws -> HookEvent {
         guard let object = try? JSONSerialization.jsonObject(with: data),
@@ -69,8 +79,18 @@ public struct HookEvent: Equatable, Sendable {
             filePath: toolInput?["file_path"] as? String,
             durationMs: integer(json["duration_ms"]),
             source: json["source"] as? String,
-            reason: json["reason"] as? String
+            reason: json["reason"] as? String,
+            toolInputJSON: toolInput.flatMap(compactJSON),
+            lastMessage: json["last_assistant_message"] as? String,
+            message: json["message"] as? String,
+            notificationType: json["notification_type"] as? String
         )
+    }
+
+    private static func compactJSON(_ object: [String: Any]) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: object,
+                                                     options: [.sortedKeys, .withoutEscapingSlashes]) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     /// JSONSerialization returns numbers as NSNumber; booleans are NSNumber too, so exclude them.
