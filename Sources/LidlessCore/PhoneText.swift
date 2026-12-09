@@ -74,9 +74,7 @@ public enum PhoneText {
     }
 
     public static func finished(folder: String?, lastMessage: String?) -> String {
-        let body = lastMessage.map { shorten(Redactor.redact($0.trimmingCharacters(in: .whitespacesAndNewlines)),
-                                             to: maxMessageLength) } ?? ""
-        return paragraphs(["✅ \(folder ?? "Claude") finished", body])
+        Alerts.finished(folder: folder, lastMessage: lastMessage).telegramText
     }
 
     /// The small pop-up Telegram shows after a tap.
