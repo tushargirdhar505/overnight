@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "lidless",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     products: [
         .library(name: "LidlessCore", targets: ["LidlessCore"]),
         .executable(name: "lidless-bridge", targets: ["lidless-bridge"]),

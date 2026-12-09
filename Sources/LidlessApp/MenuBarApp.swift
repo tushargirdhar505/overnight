@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import LidlessCore
 import LidlessSystem
@@ -12,12 +13,19 @@ struct LidlessMenuBarApp: App {
             Image(systemName: model.snapshot.map(MenuText.icon)?.symbolName ?? MenuIcon.asleep.symbolName)
         }
         .menuBarExtraStyle(.menu)
+
+        Window("Lidless · Phone", id: PhoneView.windowID) {
+            PhoneView(model: model)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
     }
 }
 
 /// Lays out MenuText (all wording lives there, unit-tested).
 struct MenuContent: View {
     @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         if let s = model.snapshot {
@@ -31,6 +39,7 @@ struct MenuContent: View {
             Divider()
             Text(MenuText.powerLine(s.readings))
             Text(MenuText.helperLine(s.helper))
+            Text(model.phoneLine)
         } else {
             Text("Starting…")
         }
@@ -51,6 +60,10 @@ struct MenuContent: View {
             Button(model.hooks == .needsUpdate ? "Update Claude Code hooks" : "Connect to Claude Code") {
                 model.installHooks()
             }
+        }
+        Button(model.phoneMenuTitle) {
+            openWindow(id: PhoneView.windowID)
+            NSApplication.shared.activate()
         }
         if model.helperInstall != .enabled {
             Button(model.helperInstall == .requiresApproval ? "Approve helper in System Settings…" : "Install helper…") {

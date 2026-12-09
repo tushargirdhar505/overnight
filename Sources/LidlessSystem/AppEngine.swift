@@ -7,12 +7,23 @@ public struct Readings: Equatable, Sendable {
     public var thermal: ThermalLevel
     public var lidClosed: Bool
     public var online: Bool
+    /// Seconds since the last keyboard or mouse input.
+    public var idleSeconds: Double
+    public var screenLocked: Bool
 
-    public init(battery: BatteryStatus?, thermal: ThermalLevel, lidClosed: Bool, online: Bool) {
+    public init(battery: BatteryStatus?, thermal: ThermalLevel, lidClosed: Bool, online: Bool,
+                idleSeconds: Double = 0, screenLocked: Bool = false) {
         self.battery = battery
         self.thermal = thermal
         self.lidClosed = lidClosed
         self.online = online
+        self.idleSeconds = idleSeconds
+        self.screenLocked = screenLocked
+    }
+
+    /// Nobody at the Mac: approvals and notifications go to the phone.
+    public var userAway: Bool {
+        ApprovalRoute.isAway(lidClosed: lidClosed, idleSeconds: idleSeconds, screenLocked: screenLocked)
     }
 }
 
@@ -40,8 +51,11 @@ public struct EngineSnapshot: Equatable, Sendable {
 /// → lease heartbeats to the root helper. An actor, so events and timer ticks never interleave.
 public actor AppEngine {
     public static let helperTimeout: Duration = .seconds(5)
+    public static let phoneDenyReason = "Denied from your phone (Lidless)."
 
     private let helper: HelperMessaging
+    private let phone: PhoneLink?
+    private var phoneApprovals = true
     private let now: @Sendable () -> ContinuousClock.Instant
     private let read: @Sendable () -> Readings
     private let onChange: @Sendable (EngineSnapshot) -> Void
@@ -53,11 +67,12 @@ public actor AppEngine {
     private var offlineSince: ContinuousClock.Instant?
     public private(set) var snapshot: EngineSnapshot
 
-    public init(helper: HelperMessaging, settings: PolicySettings = PolicySettings(),
+    public init(helper: HelperMessaging, phone: PhoneLink? = nil, settings: PolicySettings = PolicySettings(),
                 now: @escaping @Sendable () -> ContinuousClock.Instant,
                 read: @escaping @Sendable () -> Readings,
                 onChange: @escaping @Sendable (EngineSnapshot) -> Void = { _ in }) {
         self.helper = helper
+        self.phone = phone
         self.settings = settings
         self.now = now
         self.read = read
@@ -71,16 +86,49 @@ public actor AppEngine {
 
     /// The bridge socket handler. Updates (and tells the helper) before answering, so the Mac
     /// is already being kept awake by the time the agent carries on.
+    ///
+    /// A permission request while you're away waits here for your phone. The engine is an
+    /// actor, but awaiting the phone suspends it, so other hooks and the timer keep running.
     public func handle(_ request: BridgeRequest) async -> BridgeResponse {
-        await receive(request.payload)
+        guard let event = await receive(request.payload) else {
+            return BridgeResponse(id: request.id, decision: .none)
+        }
+        switch event.kind {
+        case .permissionRequest:
+            return BridgeResponse(id: request.id, decision: .none).with(await askPhone(event, requestID: request.id))
+        case .stop:
+            if let phone, snapshot.readings.userAway {
+                await phone.notify(PhoneText.finished(folder: event.cwd.map { URL(fileURLWithPath: $0).lastPathComponent },
+                                                      lastMessage: event.lastMessage))
+            }
+        case .sessionEnd:
+            await phone?.sessionEnded(event.sessionID)
+        default:
+            break
+        }
         return BridgeResponse(id: request.id, decision: .none)
     }
 
     /// One hook event (raw JSON). Bad input is ignored.
-    public func receive(_ payload: String) async {
-        guard let event = try? HookEvent.parse(Data(payload.utf8)) else { return }
+    @discardableResult
+    public func receive(_ payload: String) async -> HookEvent? {
+        guard let event = try? HookEvent.parse(Data(payload.utf8)) else { return nil }
         tracker.record(event, at: now())
         _ = await tick()
+        return event
+    }
+
+    public func setPhoneApprovals(_ value: Bool) {
+        phoneApprovals = value
+    }
+
+    private func askPhone(_ event: HookEvent, requestID: String) async -> BridgeDecision {
+        guard let phone, let tool = event.toolName else { return .none }
+        let r = snapshot.readings
+        let route = ApprovalRoute.decide(toolName: tool, phonePaired: await phone.isReady, enabled: phoneApprovals,
+                                         lidClosed: r.lidClosed, idleSeconds: r.idleSeconds, screenLocked: r.screenLocked)
+        guard route == .phone else { return .none }
+        return await phone.approve(event, requestID: requestID)
     }
 
     public func setPaused(_ value: Bool) async {
@@ -101,6 +149,7 @@ public actor AppEngine {
 
     /// Before quitting: let the Mac sleep now rather than waiting for the lease to run out.
     public func shutdown() async {
+        await phone?.shutdown()
         paused = true
         record(await helper.send(.allowSleep, timeout: Self.helperTimeout))
     }
@@ -136,6 +185,8 @@ public actor AppEngine {
             readings: readings, helper: snapshot.helper, paused: paused,
             settings: settings, offlineFor: offlineFor)
         onChange(snapshot)
+        // Last, after the snapshot is complete: this may wait on the network.
+        await phone?.tick()
         return snapshot
     }
 
@@ -148,5 +199,11 @@ public actor AppEngine {
             planner.sendFailed()
             snapshot.helper = .unreachable
         }
+    }
+}
+
+private extension BridgeResponse {
+    func with(_ decision: BridgeDecision) -> BridgeResponse {
+        BridgeResponse(id: id, decision: decision, reason: decision == .deny ? AppEngine.phoneDenyReason : nil)
     }
 }

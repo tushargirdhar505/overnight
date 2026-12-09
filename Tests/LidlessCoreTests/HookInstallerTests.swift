@@ -65,7 +65,7 @@ struct HookInstallerTests {
 
     @Test("Covers every event the session tracker needs")
     func eventList() {
-        #expect(Set(HookInstaller.events) == ["SessionStart", "UserPromptSubmit", "PreToolUse",
+        #expect(Set(HookInstaller.events) == ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest",
                                                "PostToolUse", "Notification", "Stop", "SessionEnd"])
     }
 
@@ -75,10 +75,11 @@ struct HookInstallerTests {
         #expect(commands(result, "Stop").count == 1)
     }
 
-    @Test("PreToolUse waits up to 600 s (phone approvals); other events get 10 s")
+    @Test("PermissionRequest waits up to 600 s (phone approvals); every other event gets 10 s")
     func timeouts() throws {
         let result = try object(HookInstaller.install(into: nil, bridgePath: bridge))
-        #expect(commands(result, "PreToolUse").first?["timeout"] as? Int == 600)
+        #expect(commands(result, "PermissionRequest").first?["timeout"] as? Int == 600)
+        #expect(commands(result, "PreToolUse").first?["timeout"] as? Int == 10)
         #expect(commands(result, "Stop").first?["timeout"] as? Int == 10)
         // The bridge must always answer before Claude Code gives up on it.
         #expect(BridgeConfig.approvalTimeout < .seconds(HookInstaller.approvalHookTimeout))
@@ -88,8 +89,10 @@ struct HookInstallerTests {
     @Test("Tool events match every tool")
     func toolMatcher() throws {
         let result = try object(HookInstaller.install(into: nil, bridgePath: bridge))
-        let groups = try #require((result["hooks"] as? [String: Any])?["PreToolUse"] as? [[String: Any]])
-        #expect(groups.first?["matcher"] as? String == "*")
+        for event in ["PreToolUse", "PermissionRequest", "PostToolUse"] {
+            let groups = try #require((result["hooks"] as? [String: Any])?[event] as? [[String: Any]])
+            #expect(groups.first?["matcher"] as? String == "*", "\(event)")
+        }
     }
 
     @Test("Keeps every other setting untouched")

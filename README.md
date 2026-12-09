@@ -63,6 +63,22 @@ setting and hook alone, and refuses to touch a settings file that isn't valid JS
 `CLAUDE_CONFIG_DIR` is honoured. Without the Lidless app running, the bridge does nothing
 and Claude Code behaves exactly as before.
 
+## Approvals on your phone (Telegram)
+
+When you're away from the Mac (lid closed, screen locked, or 2 minutes without keyboard or
+mouse), Claude Code's permission requests go to Telegram with **Allow** and **Deny** buttons,
+and you get a message when Claude finishes. At the Mac, Claude asks on screen as usual.
+
+- Uses Claude Code's `PermissionRequest` hook, which only fires when Claude would ask you.
+- Fail-safe: not paired, can't send, no answer within 9 minutes, or Lidless quits → the hook
+  prints nothing and the normal dialog appears on the Mac. Lidless never allows on its own.
+- Pairing: menu → **Connect phone…**, paste a token from @BotFather, then open the bot with the
+  one-time link (or send the 8-character code). Only that private chat is obeyed afterwards.
+- The bot token lives in the login Keychain. Messages are plain text; things that look like
+  secrets (API keys, tokens, passwords, private keys) are hidden before sending. Telegram bot
+  chats are not end-to-end encrypted.
+- From the phone: `/status`, `/pause`, `/resume`.
+
 ## How the Mac is kept awake, safely
 
 A small root helper runs `pmset -a disablesleep 1|0`. It doesn't trust the app:
@@ -115,7 +131,7 @@ helper restored sleep on its own 85 s later.
 
 ## Develop
 
-Requires macOS 14+ and Xcode 16+ (Swift 6).
+Requires macOS 15+ and Xcode 16+ (Swift 6).
 
 ```bash
 swift build

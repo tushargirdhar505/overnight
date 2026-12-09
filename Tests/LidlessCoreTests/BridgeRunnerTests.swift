@@ -50,9 +50,9 @@ struct BridgeConfigTests {
     @Test("Approvals wait long; other events give up fast")
     func defaultTimeouts() {
         let config = BridgeConfig.resolve(arguments: [], environment: [:], homeDirectory: home)
-        #expect(config.timeout(for: .preToolUse) == BridgeConfig.approvalTimeout)
         #expect(config.timeout(for: .permissionRequest) == BridgeConfig.approvalTimeout)
-        for kind in [HookEventKind.sessionStart, .stop, .postToolUse, .notification, .sessionEnd, .other("X")] {
+        // Approvals moved to PermissionRequest, so tool calls never wait long on Lidless.
+        for kind in [HookEventKind.preToolUse, .sessionStart, .stop, .postToolUse, .notification, .sessionEnd, .other("X")] {
             #expect(config.timeout(for: kind) == BridgeConfig.eventTimeout)
         }
         #expect(BridgeConfig.eventTimeout <= .seconds(2))
@@ -95,12 +95,14 @@ struct BridgeRunnerTests {
         #expect(fake.calls.first?.path == config.socketPath)
     }
 
-    @Test("PreToolUse uses the long approval timeout; other events the short one")
+    @Test("PermissionRequest uses the long approval timeout; other events the short one")
     func timeoutsPerEvent() {
         let fake = FakeTransport()
+        _ = run(#"{"session_id":"s1","hook_event_name":"PermissionRequest","tool_name":"Bash"}"#, fake)
         _ = run(#"{"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"Bash"}"#, fake)
         _ = run(#"{"session_id":"s1","hook_event_name":"Stop"}"#, fake)
-        #expect(fake.calls.map(\.timeout) == [BridgeConfig.approvalTimeout, BridgeConfig.eventTimeout])
+        #expect(fake.calls.map(\.timeout) == [BridgeConfig.approvalTimeout, BridgeConfig.eventTimeout,
+                                              BridgeConfig.eventTimeout])
     }
 
     @Test("The app's answer becomes Claude Code output")

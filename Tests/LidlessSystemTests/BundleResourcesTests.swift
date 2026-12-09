@@ -24,7 +24,7 @@ struct BundleResourcesTests {
         #expect(info["CFBundleExecutable"] as? String == "Lidless")
         #expect(info["CFBundlePackageType"] as? String == "APPL")
         #expect(info["CFBundleShortVersionString"] as? String == Lidless.version)
-        #expect(info["LSMinimumSystemVersion"] as? String == "14.0")
+        #expect(info["LSMinimumSystemVersion"] as? String == "15.0")
         #expect(info["LSUIElement"] as? Bool == true, "menu bar app: no Dock icon")
     }
 

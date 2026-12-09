@@ -158,7 +158,11 @@ public enum ApprovalRoute: Equatable, Sendable {
         guard phonePaired else { return .mac(.notPaired) }
         guard enabled else { return .mac(.turnedOff) }
         guard !toolsNeedingMac.contains(toolName) else { return .mac(.toolNeedsMac) }
-        let away = lidClosed || screenLocked || idleSeconds >= awayAfterIdleSeconds
-        return away ? .phone : .mac(.userAtMac)
+        return isAway(lidClosed: lidClosed, idleSeconds: idleSeconds, screenLocked: screenLocked)
+            ? .phone : .mac(.userAtMac)
+    }
+
+    public static func isAway(lidClosed: Bool, idleSeconds: Double, screenLocked: Bool) -> Bool {
+        lidClosed || screenLocked || idleSeconds >= awayAfterIdleSeconds
     }
 }

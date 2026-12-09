@@ -105,3 +105,20 @@ struct MenuTextTests {
         #expect(MenuText.helperLine(link) == text)
     }
 }
+
+@Suite("Phone status text")
+struct PhoneStatusTextTests {
+    @Test("/status shows the headline, each agent and power")
+    func status() throws {
+        let readings = Readings(battery: BatteryStatus(percent: 37, onBattery: false), thermal: .nominal,
+                                lidClosed: false, online: true)
+        let snapshot = EngineSnapshot(decision: .allowSleep(.idle), sessions: [], readings: readings,
+                                      helper: .ok(sleepDisabled: false), paused: false,
+                                      settings: PolicySettings(), offlineFor: .zero)
+        let text = MenuText.phoneStatus(snapshot)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        #expect(lines.first == MenuText.headline(snapshot))
+        #expect(text.contains("No agents running"))
+        #expect(lines.last == MenuText.powerLine(readings))
+    }
+}

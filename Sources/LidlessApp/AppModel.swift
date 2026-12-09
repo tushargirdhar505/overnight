@@ -22,9 +22,34 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private enum Keys { static let allowLidClosedOnBattery = "allowLidClosedOnBattery" }
+    @Published private(set) var phone: PhoneState = .notConnected
+    @Published private(set) var phoneError: String?
+    @Published private(set) var phoneBusy = false
+    @Published var phoneApprovals: Bool {
+        didSet {
+            UserDefaults.standard.set(phoneApprovals, forKey: Keys.phoneApprovals)
+            let value = phoneApprovals
+            Task { await engine.setPhoneApprovals(value) }
+        }
+    }
+
+    enum PhoneState: Equatable {
+        case notConnected
+        case pairing(PhoneSetup.Connected)
+        case connected(username: String)
+    }
+
+    private enum Keys {
+        static let allowLidClosedOnBattery = "allowLidClosedOnBattery"
+        static let phoneApprovals = "phoneApprovalsWhenAway"
+        static let phoneChatID = "phoneChatID"
+        static let phoneBotUsername = "phoneBotUsername"
+    }
 
     let engine: AppEngine
+    let phoneLink: PhoneLink
+    private let phoneSetup: PhoneSetup
+    private var phoneTask: Task<Void, Never>?
     private let network = NetworkMonitor()
     private let installer = SMAppServiceInstaller()
     private var server: UnixSocketServer?
@@ -39,8 +64,11 @@ final class AppModel: ObservableObject {
     }
 
     init() {
-        let allowLidClosed = UserDefaults.standard.bool(forKey: Keys.allowLidClosedOnBattery)
+        let defaults = UserDefaults.standard
+        let allowLidClosed = defaults.bool(forKey: Keys.allowLidClosedOnBattery)
         allowLidClosedOnBattery = allowLidClosed
+        let approvals = defaults.object(forKey: Keys.phoneApprovals) as? Bool ?? true
+        phoneApprovals = approvals
 
         // Only trust a helper signed by our own team.
         let team = CodeSigningIdentity.current()?.teamID
@@ -51,15 +79,38 @@ final class AppModel: ObservableObject {
             Task { await link.engine?.helperDisconnected() }
         }
 
+        // The phone: bot token from the Keychain, paired chat from preferences.
+        let store = KeychainStore(service: PhoneSetup.keychainService, account: PhoneSetup.keychainAccount)
+        let bot = try? PhoneSetup.savedBot(store: store)
+        let chatID = bot == nil ? nil : (defaults.object(forKey: Keys.phoneChatID) as? NSNumber)?.int64Value
+        phoneLink = PhoneLink(
+            bot: bot, chatID: chatID, now: { .now },
+            statusText: {
+                guard let engine = link.engine else { return "Starting…" }
+                return MenuText.phoneStatus(await engine.snapshot)
+            },
+            setPaused: { value in await MainActor.run { link.model?.paused = value } },
+            onPairingChange: { chat in
+                if let chat { UserDefaults.standard.set(NSNumber(value: chat), forKey: Keys.phoneChatID) }
+                else { UserDefaults.standard.removeObject(forKey: Keys.phoneChatID) }
+                Task { @MainActor in link.model?.pairingChanged(chat) }
+            })
+        phoneSetup = PhoneSetup(store: store, link: phoneLink)
+        if chatID != nil, let name = defaults.string(forKey: Keys.phoneBotUsername) {
+            phone = .connected(username: name)
+        }
+
         network.start()
         let readings = SystemReadings(network: network)
-        engine = AppEngine(helper: client, settings: Self.settings(allowLidClosed: allowLidClosed),
+        engine = AppEngine(helper: client, phone: phoneLink, settings: Self.settings(allowLidClosed: allowLidClosed),
                            now: { .now }, read: { readings.read() },
                            onChange: { snapshot in
                                Task { @MainActor in link.model?.snapshot = snapshot }
                            })
         link.engine = engine
         link.model = self
+        Task { [engine] in await engine.setPhoneApprovals(approvals) }
+        phoneTask = Task { [phoneLink] in await phoneLink.run() }
 
         startServer()
         refreshStatuses()
@@ -122,9 +173,56 @@ final class AppModel: ObservableObject {
         refreshStatuses()
     }
 
+    // MARK: - Phone
+
+    func connectPhone(token: String) {
+        phoneBusy = true
+        phoneError = nil
+        Task {
+            let result = await phoneSetup.connect(token: token)
+            phoneBusy = false
+            switch result {
+            case .success(let connected):
+                UserDefaults.standard.set(connected.username, forKey: Keys.phoneBotUsername)
+                phone = .pairing(connected)
+            case .failure(let failure):
+                phoneError = failure.message
+            }
+        }
+    }
+
+    func newPairingCode() {
+        guard case .pairing(let current) = phone else { return }
+        Task {
+            if let fresh = await phoneSetup.restartPairing(username: current.username) { phone = .pairing(fresh) }
+        }
+    }
+
+    func disconnectPhone() {
+        Task {
+            await phoneSetup.disconnect()
+            UserDefaults.standard.removeObject(forKey: Keys.phoneBotUsername)
+            phone = .notConnected
+            phoneError = nil
+        }
+    }
+
+    func sendTestMessage() {
+        Task { await phoneLink.notify("👋 Test from Lidless. When you're away from your Mac, Claude's permission requests arrive here with Allow and Deny buttons.") }
+    }
+
+    fileprivate func pairingChanged(_ chat: Int64?) {
+        if chat != nil, let name = UserDefaults.standard.string(forKey: Keys.phoneBotUsername) {
+            phone = .connected(username: name)
+        } else if chat == nil, case .connected = phone {
+            phone = .notConnected
+        }
+    }
+
     func quit() {
         Task {
             loop?.cancel()
+            phoneTask?.cancel()
             await engine.shutdown()   // let the Mac sleep now, not in 90 s
             server?.stop()
             NSApplication.shared.terminate(nil)
@@ -148,4 +246,18 @@ final class AppModel: ObservableObject {
 private final class EngineLink: @unchecked Sendable {
     var engine: AppEngine?
     weak var model: AppModel?
+}
+
+extension AppModel {
+    var phoneLine: String {
+        switch phone {
+        case .notConnected: "Phone: not connected"
+        case .pairing: "Phone: waiting for pairing…"
+        case .connected(let name): "Phone: @\(name)" + (phoneApprovals ? " · approvals when away" : " · notifications only")
+        }
+    }
+
+    var phoneMenuTitle: String {
+        if case .notConnected = phone { "Connect phone…" } else { "Phone settings…" }
+    }
 }

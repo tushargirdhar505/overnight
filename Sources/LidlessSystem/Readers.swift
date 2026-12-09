@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import IOKit
 import Network
 import LidlessCore
@@ -52,6 +53,30 @@ public struct SystemReadings: Sendable {
     public func read() -> Readings {
         let safety = SystemSafety.read()
         return Readings(battery: safety.battery, thermal: safety.thermal,
-                        lidClosed: LidState.isClosed() ?? false, online: network.isOnline)
+                        lidClosed: LidState.isClosed() ?? false, online: network.isOnline,
+                        idleSeconds: UserActivity.idleSeconds() ?? 0, screenLocked: UserActivity.screenLocked())
+    }
+}
+
+/// Is someone at the Mac? Used to decide whether approvals go to the phone.
+public enum UserActivity {
+    /// Seconds since the last keyboard, mouse or trackpad input.
+    public static func idleSeconds() -> Double? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        let value = IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString, kCFAllocatorDefault, 0)
+        guard let number = value?.takeRetainedValue() as? NSNumber else { return nil }
+        return seconds(fromNanoseconds: number.uint64Value)
+    }
+
+    static func seconds(fromNanoseconds nanos: UInt64) -> Double {
+        Double(nanos) / 1_000_000_000
+    }
+
+    /// The login window's lock screen is showing.
+    public static func screenLocked() -> Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return (session["CGSSessionScreenIsLocked"] as? Bool) ?? false
     }
 }

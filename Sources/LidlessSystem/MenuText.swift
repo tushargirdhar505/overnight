@@ -64,6 +64,12 @@ public enum MenuText {
         return parts.joined(separator: " · ")
     }
 
+    /// The reply to /status on the phone.
+    public static func phoneStatus(_ s: EngineSnapshot) -> String {
+        let sessions = s.sessions.isEmpty ? ["No agents running"] : s.sessions.map(sessionLine)
+        return ([headline(s), ""] + sessions + ["", powerLine(s.readings)]).joined(separator: "\n")
+    }
+
     public static func powerLine(_ r: Readings) -> String {
         let battery = r.battery.map { "Battery \($0.percent)% · " + ($0.onBattery ? "on battery" : "charger") }
             ?? "No battery"

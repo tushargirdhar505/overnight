@@ -2,7 +2,7 @@ import Foundation
 
 /// Settings for one run of `lidless-bridge`, from flags, environment and defaults.
 public struct BridgeConfig: Equatable, Sendable {
-    /// PreToolUse may wait for a tap on the phone. Kept under the 600 s hook timeout
+    /// PermissionRequest may wait for a tap on the phone. Kept under the 600 s hook timeout
     /// the installer will set, so the bridge always answers before Claude Code gives up.
     public static let approvalTimeout: Duration = .seconds(590)
     /// Every other event is fire-and-forget: never slow the agent down.
@@ -46,7 +46,7 @@ public struct BridgeConfig: Equatable, Sendable {
     public func timeout(for kind: HookEventKind) -> Duration {
         if let timeoutOverride { return timeoutOverride }
         switch kind {
-        case .preToolUse, .permissionRequest: return Self.approvalTimeout
+        case .permissionRequest: return Self.approvalTimeout
         default: return Self.eventTimeout
         }
     }

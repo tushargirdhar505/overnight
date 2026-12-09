@@ -71,6 +71,9 @@ public struct TelegramButton: Equatable, Sendable {
 public enum TelegramError: Error, Equatable {
     case api(code: Int, description: String, retryAfter: Int?)
     case malformed
+    /// Couldn't reach Telegram. Deliberately carries no details: system network errors
+    /// include the request URL, and the URL contains the bot token.
+    case network
 }
 
 public enum TelegramAPI {
@@ -100,6 +103,12 @@ public enum TelegramAPI {
             }
             return TelegramUpdate(updateID: id, content: .other)
         }
+    }
+
+    public static func parseUsername(_ data: Data) throws -> String {
+        guard let bot = try result(data) as? [String: Any],
+              let name = bot["username"] as? String else { throw TelegramError.malformed }
+        return name
     }
 
     public static func parseSentMessageID(_ data: Data) throws -> Int64 {

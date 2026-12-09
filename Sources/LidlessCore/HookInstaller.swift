@@ -21,11 +21,11 @@ public enum HookInstallStatus: Equatable, Sendable {
 /// Pure: data in, data out. Only our own hook entries are ever touched.
 public enum HookInstaller {
     /// Every event the app listens to. Lifecycle events feed the session tracker;
-    /// PreToolUse is also where phone approvals happen.
-    public static let events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
-                                "Notification", "Stop", "SessionEnd"]
+    /// PermissionRequest (only sent when Claude would ask you) is where phone approvals happen.
+    public static let events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest",
+                                "PostToolUse", "Notification", "Stop", "SessionEnd"]
     /// Events whose matcher is a tool name.
-    static let toolEvents: Set<String> = ["PreToolUse", "PostToolUse"]
+    static let toolEvents: Set<String> = ["PreToolUse", "PermissionRequest", "PostToolUse"]
 
     /// Seconds Claude Code waits for the hook. Must stay above `BridgeConfig` timeouts.
     public static let approvalHookTimeout = 600
@@ -67,7 +67,7 @@ public enum HookInstaller {
             var group: [String: Any] = ["hooks": [[
                 "type": "command",
                 "command": command,
-                "timeout": event == "PreToolUse" ? approvalHookTimeout : eventHookTimeout,
+                "timeout": event == "PermissionRequest" ? approvalHookTimeout : eventHookTimeout,
             ]]]
             if toolEvents.contains(event) { group["matcher"] = "*" }
             hooks[event] = (hooks[event] as? [Any] ?? []) + [group]
