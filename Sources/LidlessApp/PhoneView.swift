@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import LidlessCore
 import LidlessSystem
 
 /// The "Connect phone" window: paste a bot token → pair → settings.
@@ -16,6 +17,8 @@ struct PhoneView: View {
             case .pairing(let c): pairing(c)
             case .connected(let name): connected(name)
             }
+            Divider()
+            ntfy
         }
         .padding(22)
         .frame(width: 440)
@@ -74,6 +77,31 @@ struct PhoneView: View {
                 Spacer()
                 Button("New code") { model.newPairingCode() }
             }
+        }
+    }
+
+    private var ntfy: some View {
+        Group {
+            Toggle("Also send alerts with ntfy", isOn: $model.ntfyEnabled)
+            if model.ntfyEnabled {
+                Text("In the ntfy app, subscribe to this topic:")
+                Text(model.ntfyTopic).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                if let url = model.ntfySubscribeURL { Link("Open the topic in a browser", destination: url) }
+                TextField("Server (empty = ntfy.sh)", text: $model.ntfyServer)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { model.applyNtfy() }
+                if let status = model.ntfyStatus {
+                    Text(status).font(.caption).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Button("Send test") { model.applyNtfy(); model.sendNtfyTest() }
+                    Spacer()
+                    Button("New topic") { model.newNtfyTopic() }
+                }
+            }
+            Text("ntfy gets alerts only (stuck agents, network drops, the away report, finished). Approvals stay on Telegram. Anyone who knows the topic can read the alerts, so keep it private.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

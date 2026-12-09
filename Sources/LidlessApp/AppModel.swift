@@ -44,10 +44,25 @@ final class AppModel: ObservableObject {
         static let phoneApprovals = "phoneApprovalsWhenAway"
         static let phoneChatID = "phoneChatID"
         static let phoneBotUsername = "phoneBotUsername"
+        static let ntfyEnabled = "ntfyEnabled"
+        static let ntfyServer = "ntfyServer"
     }
 
     let engine: AppEngine
     let phoneLink: PhoneLink
+    private let alertRouter: AlertRouter
+    private let ntfyTopicStore = KeychainStore(service: PhoneSetup.keychainService, account: "ntfy-topic")
+
+    // ntfy: optional second alert channel.
+    @Published var ntfyEnabled: Bool {
+        didSet { UserDefaults.standard.set(ntfyEnabled, forKey: Keys.ntfyEnabled); applyNtfy() }
+    }
+    @Published var ntfyServer: String {
+        didSet { UserDefaults.standard.set(ntfyServer, forKey: Keys.ntfyServer) }
+    }
+    @Published private(set) var ntfyTopic = ""
+    @Published private(set) var ntfyStatus: String?
+    private var ntfyClient: NtfyClient?
     private let phoneSetup: PhoneSetup
     private var phoneTask: Task<Void, Never>?
     private let network = NetworkMonitor()
@@ -102,7 +117,10 @@ final class AppModel: ObservableObject {
 
         network.start()
         let readings = SystemReadings(network: network)
-        engine = AppEngine(helper: client, phone: phoneLink, settings: Self.settings(allowLidClosed: allowLidClosed),
+        alertRouter = AlertRouter(channels: [phoneLink])
+        ntfyEnabled = defaults.bool(forKey: Keys.ntfyEnabled)
+        ntfyServer = defaults.string(forKey: Keys.ntfyServer) ?? ""
+        engine = AppEngine(helper: client, phone: phoneLink, alerts: alertRouter, settings: Self.settings(allowLidClosed: allowLidClosed),
                            now: { .now }, read: { readings.read() },
                            onChange: { snapshot in
                                Task { @MainActor in link.model?.snapshot = snapshot }
@@ -111,6 +129,8 @@ final class AppModel: ObservableObject {
         link.model = self
         Task { [engine] in await engine.setPhoneApprovals(approvals) }
         phoneTask = Task { [phoneLink] in await phoneLink.run() }
+        ntfyTopic = (try? ntfyTopicStore.read()) ?? ""
+        applyNtfy()
 
         startServer()
         refreshStatuses()
@@ -207,6 +227,56 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: - ntfy
+
+    /// Applies the current settings. Turning ntfy on the first time makes a random topic.
+    func applyNtfy() {
+        if ntfyEnabled, ntfyTopic.isEmpty { newNtfyTopic(); return }
+        switch NtfySetup.client(enabled: ntfyEnabled, server: ntfyServer, topic: ntfyTopic) {
+        case .success(let client):
+            ntfyClient = client
+            alertRouter.setExtra(client)
+            ntfyStatus = nil
+        case .failure(let problem):
+            ntfyClient = nil
+            alertRouter.setExtra(nil)
+            ntfyStatus = problem.message
+        }
+    }
+
+    func newNtfyTopic() {
+        let topic = Ntfy.randomTopic()
+        try? ntfyTopicStore.write(topic)
+        ntfyTopic = topic
+        applyNtfy()
+    }
+
+    var ntfySubscribeURL: URL? {
+        ntfyClient.flatMap { Ntfy.subscribeURL(server: $0.server, topic: $0.topic) }
+    }
+
+    func sendNtfyTest() {
+        guard let client = ntfyClient else { return }
+        ntfyStatus = "Sending…"
+        Task {
+            do {
+                try await client.publish(Alert(title: "👋 Test from Lidless",
+                                               body: "Stuck agents, network drops and your away report will arrive here."))
+                ntfyStatus = "Sent. Check the ntfy app."
+            } catch NtfyClient.Failure.rejected(let reason) {
+                ntfyStatus = "The server refused it: \(reason)"
+            } catch {
+                ntfyStatus = "Couldn't reach the server."
+            }
+        }
+    }
+
+    // MARK: - Away report
+
+    func dismissAwayReport() {
+        Task { await engine.dismissAwayReport() }
+    }
+
     func sendTestMessage() {
         Task { await phoneLink.notify("👋 Test from Lidless. When you're away from your Mac, Claude's permission requests arrive here with Allow and Deny buttons.") }
     }
@@ -250,6 +320,10 @@ private final class EngineLink: @unchecked Sendable {
 
 extension AppModel {
     var phoneLine: String {
+        phoneStateLine + (ntfyEnabled ? " · ntfy on" : "")
+    }
+
+    private var phoneStateLine: String {
         switch phone {
         case .notConnected: "Phone: not connected"
         case .pairing: "Phone: waiting for pairing…"

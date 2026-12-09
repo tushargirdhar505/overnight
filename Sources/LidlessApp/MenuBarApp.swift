@@ -44,6 +44,16 @@ struct MenuContent: View {
             Text("Starting…")
         }
 
+        if let report = model.snapshot?.awayReport {
+            Divider()
+            let alert = Alerts.awayReport(report)
+            Menu(alert.title) {
+                ForEach(Array(alert.body.split(separator: "\n").enumerated()), id: \.offset) { Text(String($0.element)) }
+                Divider()
+                Button("Dismiss") { model.dismissAwayReport() }
+            }
+        }
+
         if let problem = model.problem {
             Divider()
             Text("⚠️ " + problem)

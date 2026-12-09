@@ -159,6 +159,20 @@ struct EnginePhoneTests {
         #expect(await rig.engine.snapshot.decision == .stayAwake)
     }
 
+    @Test("Phone answers are counted in the away report")
+    func approvalsInReport() async throws {
+        let rig = Rig()
+        _ = await rig.engine.tick()
+        let task = try await rig.startPermission()
+        await rig.tap(.allow)
+        _ = await task.value(within: .seconds(5))
+        rig.helper.world.advance(.seconds(31 * 60))
+        rig.away(false)
+        _ = await rig.engine.tick()
+        let report = try #require(await rig.engine.snapshot.awayReport)
+        #expect(report.approvals == AwayReport.Approvals(allowed: 1))
+    }
+
     @Test("At the Mac, finishing sends nothing")
     func finishedAtMac() async {
         let rig = Rig()

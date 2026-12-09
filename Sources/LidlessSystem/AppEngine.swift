@@ -45,6 +45,8 @@ public struct EngineSnapshot: Equatable, Sendable {
     public var paused: Bool
     public var settings: PolicySettings
     public var offlineFor: Duration
+    /// What happened while you were away, until you dismiss it.
+    public var awayReport: AwayReport? = nil
 }
 
 /// The app's brain: hook events in → sessions → policy (with battery, heat, lid, network)
@@ -55,7 +57,14 @@ public actor AppEngine {
 
     private let helper: HelperMessaging
     private let phone: PhoneLink?
+    /// Where alerts go: the given sender, else the phone.
+    private let alerts: AlertSending?
     private var phoneApprovals = true
+    private var stuck = StuckDetector()
+    private var offline = OfflineTracker()
+    private var journal = AwayJournal()
+    /// Alerts produced during a tick, sent at its end (sending waits on the network).
+    private var outbox: [Alert] = []
     private let now: @Sendable () -> ContinuousClock.Instant
     private let read: @Sendable () -> Readings
     private let onChange: @Sendable (EngineSnapshot) -> Void
@@ -67,12 +76,14 @@ public actor AppEngine {
     private var offlineSince: ContinuousClock.Instant?
     public private(set) var snapshot: EngineSnapshot
 
-    public init(helper: HelperMessaging, phone: PhoneLink? = nil, settings: PolicySettings = PolicySettings(),
+    public init(helper: HelperMessaging, phone: PhoneLink? = nil, alerts: AlertSending? = nil,
+                settings: PolicySettings = PolicySettings(),
                 now: @escaping @Sendable () -> ContinuousClock.Instant,
                 read: @escaping @Sendable () -> Readings,
                 onChange: @escaping @Sendable (EngineSnapshot) -> Void = { _ in }) {
         self.helper = helper
         self.phone = phone
+        self.alerts = alerts ?? phone
         self.settings = settings
         self.now = now
         self.read = read
@@ -99,10 +110,10 @@ public actor AppEngine {
         case .permissionRequest:
             return BridgeResponse(id: request.id, decision: .none).with(await askPhone(event, requestID: request.id))
         case .stop:
-            // Not finished while background work is still running: Claude will continue.
-            if let phone, snapshot.readings.userAway, (event.backgroundTaskCount ?? 0) == 0 {
-                await phone.notify(PhoneText.finished(folder: event.cwd.map { URL(fileURLWithPath: $0).lastPathComponent },
-                                                      lastMessage: event.lastMessage))
+            // Only when you're really away (lid closed or screen locked), and not while
+            // background work is still running: Claude will continue.
+            if let alerts, r.lidClosed || r.screenLocked, (event.backgroundTaskCount ?? 0) == 0 {
+                await alerts.send(Alerts.finished(folder: StuckDetector.folder(event.cwd), lastMessage: event.lastMessage))
             }
         case .sessionEnd:
             await phone?.sessionEnded(event.sessionID)
@@ -116,9 +127,23 @@ public actor AppEngine {
     @discardableResult
     public func receive(_ payload: String) async -> HookEvent? {
         guard let event = try? HookEvent.parse(Data(payload.utf8)) else { return nil }
-        tracker.record(event, at: now())
+        let time = now()
+        tracker.record(event, at: time)
+        journal.record(event, at: time)
+        if let alert = stuck.record(event, at: time) { noteStuck(alert) }
         _ = await tick()
         return event
+    }
+
+    public func dismissAwayReport() {
+        snapshot.awayReport = nil
+        onChange(snapshot)
+    }
+
+    private func noteStuck(_ alert: StuckAlert) {
+        Log.engine.info("stuck: \(String(describing: alert), privacy: .private)")
+        journal.recordStuck()
+        if snapshot.readings.userAway { outbox.append(Alerts.stuck(alert)) }
     }
 
     public func setPhoneApprovals(_ value: Bool) {
@@ -136,6 +161,7 @@ public actor AppEngine {
         }
         let decision = await phone.approve(event, requestID: requestID)
         Log.engine.info("approval → phone, answer: \(decision.rawValue, privacy: .public)")
+        journal.recordApproval(decision == .allow ? .allow : decision == .deny ? .deny : nil)
         return decision
     }
 
@@ -177,11 +203,35 @@ public actor AppEngine {
             offlineSince = time
         }
         let offlineFor = offlineSince.map { time - $0 } ?? .zero
+        switch offline.update(online: readings.online, lidClosed: readings.lidClosed, at: time) {
+        case .wentOffline:
+            Log.engine.info("network: offline (lid=\(readings.lidClosed, privacy: .public))")
+        case .cameBackQuickly:
+            Log.engine.info("network: back after a short drop")
+        case .cameBack(let after, let lidClosed):
+            Log.engine.info("network: back after \(Int(after.components.seconds), privacy: .public)s (lid closed during drop: \(lidClosed, privacy: .public))")
+            journal.recordOffline(after)
+            if lidClosed || readings.userAway { outbox.append(Alerts.backOnline(after: after, lidClosed: lidClosed)) }
+        case nil:
+            break
+        }
 
         let decision = Policy.decide(PolicyInput(
             battery: readings.battery, thermal: readings.thermal,
             activeSessions: tracker.workingCount, offlineFor: offlineFor,
             lidClosed: readings.lidClosed, settings: settings, paused: paused))
+
+        if case .allowSleep(let reason) = decision, tracker.workingCount > 0,
+           [.batteryLow, .tooHot, .offline, .lidClosedOnBattery].contains(reason) {
+            journal.recordSleep(reason)
+        }
+        for alert in stuck.check(sessions: Array(tracker.sessions.values), at: time) { noteStuck(alert) }
+        var report = snapshot.awayReport
+        if let fresh = journal.update(away: readings.userAway, at: time) {
+            Log.engine.info("away report: \(fresh.sessions.count, privacy: .public) sessions")
+            report = fresh
+            outbox.append(Alerts.awayReport(fresh))
+        }
 
         if let request = planner.next(decision, now: time) {
             record(await helper.send(request, timeout: Self.helperTimeout))
@@ -191,9 +241,12 @@ public actor AppEngine {
             decision: decision,
             sessions: tracker.sessions.values.sorted { ($0.startedAt, $0.id) < ($1.startedAt, $1.id) },
             readings: readings, helper: snapshot.helper, paused: paused,
-            settings: settings, offlineFor: offlineFor)
+            settings: settings, offlineFor: offlineFor, awayReport: report)
         onChange(snapshot)
-        // Last, after the snapshot is complete: this may wait on the network.
+        // Last, after the snapshot is complete: these may wait on the network.
+        let pending = outbox
+        outbox = []
+        if let alerts { for alert in pending { await alerts.send(alert) } }
         await phone?.tick()
         return snapshot
     }

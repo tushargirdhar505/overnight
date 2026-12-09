@@ -79,6 +79,19 @@ and you get a message when Claude finishes. At the Mac, Claude asks on screen as
   chats are not end-to-end encrypted.
 - From the phone: `/status`, `/pause`, `/resume`.
 
+## Watchdogs and the away report
+
+- **Stuck agents:** while you're away, a working agent that sends nothing for 15 minutes, or runs
+  the same shell command 5 times in a row, triggers a warning on your phone. Lidless only warns.
+- **Network drops:** logged; if one lasts 30 s or more while you're away (or the lid is closed),
+  you get "📶 Back online" with how long it lasted. After 5 minutes offline the Mac may sleep.
+- **While you were away:** come back after 30+ minutes and you get a summary (agents, tools,
+  approvals, stuck warnings, early sleeps, network drops) on your phone and in the menu.
+- **"Finished"** messages need the lid closed or the screen locked (approvals still go to the
+  phone after 2 minutes idle).
+- **ntfy (optional):** Phone window → "Also send alerts with ntfy". Lidless makes a random topic
+  (kept in the Keychain); subscribe to it in the ntfy app. Alerts only; approvals stay on Telegram.
+
 ## How the Mac is kept awake, safely
 
 A small root helper runs `pmset -a disablesleep 1|0`. It doesn't trust the app:
