@@ -149,6 +149,67 @@ struct EngineWatchdogTests {
         #expect(report.offline.total >= .seconds(120))
     }
 
+    // MARK: - Settings
+
+    @Test("A shorter stall time from Settings is used")
+    func settingsStall() async {
+        let rig = Rig()
+        var s = LidlessSettings(); s.stallMinutes = 5
+        await rig.engine.apply(s)
+        await rig.event("UserPromptSubmit")
+        await rig.run(for: .seconds(5 * 60))
+        #expect(rig.alerts.titles == ["⚠️ app: no progress for 5 min"])
+    }
+
+    @Test("A lower loop count from Settings is used, and changing it keeps the count so far")
+    func settingsLoop() async {
+        let rig = Rig()
+        await rig.bash("npm test")
+        var s = LidlessSettings(); s.loopRepeats = 3
+        await rig.engine.apply(s)
+        await rig.bash("npm test")
+        #expect(rig.alerts.sent.isEmpty)
+        await rig.bash("npm test")
+        #expect(rig.alerts.titles == ["🔁 app seems stuck in a loop"])
+    }
+
+    @Test("A shorter away-report time from Settings is used")
+    func settingsAwayReport() async {
+        let rig = Rig()
+        var s = LidlessSettings(); s.awayReportMinutes = 10
+        await rig.engine.apply(s)
+        await rig.event("UserPromptSubmit")
+        await rig.run(for: .seconds(10 * 60))
+        rig.lid(false)
+        await rig.run(for: .seconds(5))
+        #expect(await rig.engine.snapshot.awayReport != nil)
+    }
+
+    @Test("The idle time before 'away' comes from Settings")
+    func settingsIdle() async {
+        let rig = Rig()
+        var s = LidlessSettings(); s.phoneAfterIdleMinutes = 5
+        await rig.engine.apply(s)
+        rig.readings.update { $0.lidClosed = false; $0.idleSeconds = 200 }
+        _ = await rig.engine.tick()
+        #expect(await rig.engine.snapshot.readings.userAway == false)
+        rig.readings.update { $0.idleSeconds = 300 }
+        _ = await rig.engine.tick()
+        #expect(await rig.engine.snapshot.readings.userAway == true)
+    }
+
+    @Test("Battery and offline limits from Settings reach the sleep policy")
+    func settingsPolicy() async {
+        let rig = Rig()
+        var s = LidlessSettings(); s.batteryFloor = 30; s.allowLidClosedOnBattery = true
+        await rig.engine.apply(s)
+        await rig.event("UserPromptSubmit")
+        rig.readings.update { $0.battery = BatteryStatus(percent: 25, onBattery: true) }
+        _ = await rig.engine.tick()
+        #expect(await rig.engine.snapshot.settings == s.policy)
+        #expect(await rig.engine.snapshot.decision == .allowSleep(.batteryLow))
+    }
+
     // MARK: - Finished
 
     @Test("'Finished' needs the lid closed or the screen locked; idle at the desk isn't enough")

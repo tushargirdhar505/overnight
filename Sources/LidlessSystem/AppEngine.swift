@@ -10,6 +10,8 @@ public struct Readings: Equatable, Sendable {
     /// Seconds since the last keyboard or mouse input.
     public var idleSeconds: Double
     public var screenLocked: Bool
+    /// Idle this long counts as away (from Settings; the engine fills it in).
+    public var awayAfterIdleSeconds: Double = ApprovalRoute.awayAfterIdleSeconds
 
     public init(battery: BatteryStatus?, thermal: ThermalLevel, lidClosed: Bool, online: Bool,
                 idleSeconds: Double = 0, screenLocked: Bool = false) {
@@ -23,7 +25,8 @@ public struct Readings: Equatable, Sendable {
 
     /// Nobody at the Mac: approvals and notifications go to the phone.
     public var userAway: Bool {
-        ApprovalRoute.isAway(lidClosed: lidClosed, idleSeconds: idleSeconds, screenLocked: screenLocked)
+        ApprovalRoute.isAway(lidClosed: lidClosed, idleSeconds: idleSeconds, screenLocked: screenLocked,
+                             awayAfterIdleSeconds: awayAfterIdleSeconds)
     }
 }
 
@@ -72,6 +75,7 @@ public actor AppEngine {
     private var tracker = SessionTracker()
     private var planner = HeartbeatPlanner()
     private var settings: PolicySettings
+    private var awayAfterIdleSeconds = ApprovalRoute.awayAfterIdleSeconds
     private var paused = false
     private var offlineSince: ContinuousClock.Instant?
     public private(set) var snapshot: EngineSnapshot
@@ -154,7 +158,8 @@ public actor AppEngine {
         guard let phone, let tool = event.toolName else { return .none }
         let r = snapshot.readings
         let route = ApprovalRoute.decide(toolName: tool, phonePaired: await phone.isReady, enabled: phoneApprovals,
-                                         lidClosed: r.lidClosed, idleSeconds: r.idleSeconds, screenLocked: r.screenLocked)
+                                         lidClosed: r.lidClosed, idleSeconds: r.idleSeconds, screenLocked: r.screenLocked,
+                                         awayAfterIdleSeconds: r.awayAfterIdleSeconds)
         guard route == .phone else {
             Log.engine.info("approval → Mac (\(String(describing: route), privacy: .public))")
             return .none
@@ -167,6 +172,16 @@ public actor AppEngine {
 
     public func setPaused(_ value: Bool) async {
         paused = value
+        _ = await tick()
+    }
+
+    /// Everything from the Settings window. Watchdog counts so far are kept.
+    public func apply(_ value: LidlessSettings) async {
+        settings = value.policy
+        awayAfterIdleSeconds = value.awayAfterIdleSeconds
+        stuck.stallAfter = value.stallAfter
+        stuck.loopThreshold = value.loopRepeats
+        journal.minimumAway = value.awayReportAfter
         _ = await tick()
     }
 
@@ -194,7 +209,8 @@ public actor AppEngine {
     @discardableResult
     public func tick() async -> EngineSnapshot {
         let time = now()
-        let readings = read()
+        var readings = read()
+        readings.awayAfterIdleSeconds = awayAfterIdleSeconds
         tracker.pruneStale(now: time)
 
         if readings.online {

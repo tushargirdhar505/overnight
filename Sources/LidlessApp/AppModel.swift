@@ -14,13 +14,16 @@ final class AppModel: ObservableObject {
     @Published var paused = false {
         didSet { let value = paused; Task { await engine.setPaused(value) } }
     }
-    @Published var allowLidClosedOnBattery: Bool {
+    /// Everything in the Settings window (and the menu's lid toggle). Saved on every change.
+    @Published var settings: LidlessSettings {
         didSet {
-            UserDefaults.standard.set(allowLidClosedOnBattery, forKey: Keys.allowLidClosedOnBattery)
-            let settings = Self.settings(allowLidClosed: allowLidClosedOnBattery)
-            Task { await engine.setSettings(settings) }
+            guard settings != oldValue else { return }
+            let value = settings.clamped()
+            settingsStore.save(value)
+            Task { await engine.apply(value) }
         }
     }
+    private let settingsStore = SettingsStore()
 
     @Published private(set) var phone: PhoneState = .notConnected
     @Published private(set) var phoneError: String?
@@ -40,7 +43,6 @@ final class AppModel: ObservableObject {
     }
 
     private enum Keys {
-        static let allowLidClosedOnBattery = "allowLidClosedOnBattery"
         static let phoneApprovals = "phoneApprovalsWhenAway"
         static let phoneChatID = "phoneChatID"
         static let phoneBotUsername = "phoneBotUsername"
@@ -80,8 +82,8 @@ final class AppModel: ObservableObject {
 
     init() {
         let defaults = UserDefaults.standard
-        let allowLidClosed = defaults.bool(forKey: Keys.allowLidClosedOnBattery)
-        allowLidClosedOnBattery = allowLidClosed
+        let saved = SettingsStore().load()
+        settings = saved
         let approvals = defaults.object(forKey: Keys.phoneApprovals) as? Bool ?? true
         phoneApprovals = approvals
 
@@ -120,14 +122,17 @@ final class AppModel: ObservableObject {
         alertRouter = AlertRouter(channels: [phoneLink])
         ntfyEnabled = defaults.bool(forKey: Keys.ntfyEnabled)
         ntfyServer = defaults.string(forKey: Keys.ntfyServer) ?? ""
-        engine = AppEngine(helper: client, phone: phoneLink, alerts: alertRouter, settings: Self.settings(allowLidClosed: allowLidClosed),
+        engine = AppEngine(helper: client, phone: phoneLink, alerts: alertRouter, settings: saved.policy,
                            now: { .now }, read: { readings.read() },
                            onChange: { snapshot in
                                Task { @MainActor in link.model?.snapshot = snapshot }
                            })
         link.engine = engine
         link.model = self
-        Task { [engine] in await engine.setPhoneApprovals(approvals) }
+        Task { [engine] in
+            await engine.apply(saved)
+            await engine.setPhoneApprovals(approvals)
+        }
         phoneTask = Task { [phoneLink] in await phoneLink.run() }
         ntfyTopic = (try? ntfyTopicStore.read()) ?? ""
         applyNtfy()
@@ -145,10 +150,6 @@ final class AppModel: ObservableObject {
                                                object: nil, queue: nil) { [engine] _ in
             Self.blockingShutdown(engine)
         }
-    }
-
-    private static func settings(allowLidClosed: Bool) -> PolicySettings {
-        PolicySettings(allowLidClosedOnBattery: allowLidClosed)
     }
 
     private func startServer() {
@@ -272,6 +273,10 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: - Away report
+
+    func restoreDefaultSettings() {
+        settings = LidlessSettings()
+    }
 
     func dismissAwayReport() {
         Task { await engine.dismissAwayReport() }

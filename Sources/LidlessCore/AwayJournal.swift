@@ -104,7 +104,11 @@ public struct AwayJournal: Sendable {
     private var sleeps: [SleepReason] = []
     private var offline = AwayReport.Offline()
 
-    public init() {}
+    public var minimumAway: Duration
+
+    public init(minimumAway: Duration = AwayJournal.minimumAway) {
+        self.minimumAway = minimumAway
+    }
 
     public var isAway: Bool { awaySince != nil }
 
@@ -117,7 +121,7 @@ public struct AwayJournal: Sendable {
         guard let since = awaySince else { return nil }
         defer { awaySince = nil }
         let awayFor = time - since
-        guard awayFor >= Self.minimumAway else { return nil }
+        guard awayFor >= minimumAway else { return nil }
         let report = AwayReport(
             awayFor: awayFor,
             sessions: sessions.values.sorted { $0.order < $1.order }.map {

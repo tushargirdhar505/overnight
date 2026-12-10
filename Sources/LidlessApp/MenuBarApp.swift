@@ -19,6 +19,12 @@ struct LidlessMenuBarApp: App {
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
+
+        Window("Lidless · Settings", id: SettingsView.windowID) {
+            SettingsView(model: model)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
     }
 }
 
@@ -61,7 +67,7 @@ struct MenuContent: View {
 
         Divider()
         Toggle("Pause (sleep normally)", isOn: $model.paused)
-        Toggle("Stay awake with lid closed on battery", isOn: $model.allowLidClosedOnBattery)
+        Toggle("Stay awake with lid closed on battery", isOn: $model.settings.allowLidClosedOnBattery)
 
         Divider()
         if model.hooks == .installed {
@@ -75,6 +81,11 @@ struct MenuContent: View {
             openWindow(id: PhoneView.windowID)
             NSApplication.shared.activate()
         }
+        Button("Settings…") {
+            openWindow(id: SettingsView.windowID)
+            NSApplication.shared.activate()
+        }
+        .keyboardShortcut(",")
         if model.helperInstall != .enabled {
             Button(model.helperInstall == .requiresApproval ? "Approve helper in System Settings…" : "Install helper…") {
                 model.installHelper()

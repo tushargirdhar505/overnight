@@ -92,6 +92,34 @@ and you get a message when Claude finishes. At the Mac, Claude asks on screen as
 - **ntfy (optional):** Phone window → "Also send alerts with ntfy". Lidless makes a random topic
   (kept in the Keychain); subscribe to it in the ntfy app. Alerts only; approvals stay on Telegram.
 
+## Settings
+
+Menu → **Settings…** (⌘,). Every change is saved and used at once:
+
+| Setting | Default | Range |
+|---|---|---|
+| Sleep at or below this battery charge (on battery) | 10% | 5–50% |
+| Stay awake with the lid closed on battery | off | |
+| Let the Mac sleep after this long offline | 5 min | 1–30 min |
+| Count me away (approvals to the phone) after this long idle | 2 min | 1–30 min |
+| Warn when an agent makes no progress for | 15 min | 5–120 min |
+| Warn when the same command runs this many times in a row | 5 | 3–20 |
+| Send "While you were away" after | 30 min | 10–240 min |
+
+Overheating always lets the Mac sleep; that can't be turned off.
+
+## Activity log
+
+Lidless logs hook events, approval routing, network drops and alert results (never commands,
+messages or tokens) to the macOS unified log:
+
+```bash
+/usr/bin/log show --last 1h --info --predicate 'subsystem == "dev.lidless.app" AND process == "Lidless"'
+```
+
+(Use `/usr/bin/log`: in zsh, `log` is a different built-in command. The `process` filter
+hides lines from the test suite, which logs under the same name.)
+
 ## How the Mac is kept awake, safely
 
 A small root helper runs `pmset -a disablesleep 1|0`. It doesn't trust the app:

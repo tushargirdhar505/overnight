@@ -24,7 +24,13 @@ public struct StuckDetector: Sendable {
 
     private var states: [String: State] = [:]
 
-    public init() {}
+    public var stallAfter: Duration
+    public var loopThreshold: Int
+
+    public init(stallAfter: Duration = StuckDetector.stallAfter, loopThreshold: Int = StuckDetector.loopThreshold) {
+        self.stallAfter = stallAfter
+        self.loopThreshold = loopThreshold
+    }
 
     /// Call for every hook event. Returns a loop alert the moment a command hits the threshold.
     public mutating func record(_ event: HookEvent, at time: ContinuousClock.Instant) -> StuckAlert? {
@@ -47,7 +53,7 @@ public struct StuckDetector: Sendable {
                               stallReportedFor: state.stallReportedFor)
             }
             var alert: StuckAlert?
-            if state.count >= Self.loopThreshold, !state.loopReported {
+            if state.count >= loopThreshold, !state.loopReported {
                 state.loopReported = true
                 alert = .looping(sessionID: event.sessionID, folder: Self.folder(event.cwd),
                                  command: command, times: state.count)
@@ -63,11 +69,11 @@ public struct StuckDetector: Sendable {
     public mutating func check(sessions: [TrackedSession], at time: ContinuousClock.Instant) -> [StuckAlert] {
         var alerts: [StuckAlert] = []
         for session in sessions.sorted(by: { $0.id < $1.id }) where session.state == .working {
-            guard time - session.lastSeen >= Self.stallAfter,
+            guard time - session.lastSeen >= stallAfter,
                   states[session.id]?.stallReportedFor != session.lastSeen else { continue }
             states[session.id, default: State()].stallReportedFor = session.lastSeen
             alerts.append(.stalled(sessionID: session.id, folder: Self.folder(session.cwd),
-                                   minutes: Int(Self.stallAfter.components.seconds / 60),
+                                   minutes: Int(stallAfter.components.seconds / 60),
                                    lastCommand: states[session.id]?.lastCommand))
         }
         return alerts

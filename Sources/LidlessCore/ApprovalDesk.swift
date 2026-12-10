@@ -154,15 +154,18 @@ public enum ApprovalRoute: Equatable, Sendable {
     /// While the hook waits for the phone, the Mac shows nothing, so only use the phone
     /// when nobody is at the Mac.
     public static func decide(toolName: String, phonePaired: Bool, enabled: Bool,
-                              lidClosed: Bool, idleSeconds: Double, screenLocked: Bool) -> ApprovalRoute {
+                              lidClosed: Bool, idleSeconds: Double, screenLocked: Bool,
+                              awayAfterIdleSeconds: Double = ApprovalRoute.awayAfterIdleSeconds) -> ApprovalRoute {
         guard phonePaired else { return .mac(.notPaired) }
         guard enabled else { return .mac(.turnedOff) }
         guard !toolsNeedingMac.contains(toolName) else { return .mac(.toolNeedsMac) }
-        return isAway(lidClosed: lidClosed, idleSeconds: idleSeconds, screenLocked: screenLocked)
+        return isAway(lidClosed: lidClosed, idleSeconds: idleSeconds, screenLocked: screenLocked,
+                      awayAfterIdleSeconds: awayAfterIdleSeconds)
             ? .phone : .mac(.userAtMac)
     }
 
-    public static func isAway(lidClosed: Bool, idleSeconds: Double, screenLocked: Bool) -> Bool {
+    public static func isAway(lidClosed: Bool, idleSeconds: Double, screenLocked: Bool,
+                              awayAfterIdleSeconds: Double = ApprovalRoute.awayAfterIdleSeconds) -> Bool {
         lidClosed || screenLocked || idleSeconds >= awayAfterIdleSeconds
     }
 }

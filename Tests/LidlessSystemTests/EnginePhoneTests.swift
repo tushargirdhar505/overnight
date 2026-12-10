@@ -117,6 +117,21 @@ struct EnginePhoneTests {
         #expect(await t2.value(within: .seconds(5))?.decision == .deny)
     }
 
+    @Test("The idle time from Settings decides when approvals go to the phone")
+    func idleFromSettings() async throws {
+        let rig = Rig()
+        var s = LidlessSettings(); s.phoneAfterIdleMinutes = 5
+        await rig.engine.apply(s)
+        rig.away(false)
+        rig.readings.update { $0.idleSeconds = 200 }
+        #expect(await rig.decide(rig.permission()) == BridgeDecision.none)
+        #expect(rig.bot.sent.isEmpty)
+        rig.readings.update { $0.idleSeconds = 300 }
+        let task = try await rig.startPermission()
+        await rig.tap(.allow)
+        #expect(await task.value(within: .seconds(5))?.decision == .allow)
+    }
+
     @Test("Phone approvals switched off, no phone, or not paired: the Mac decides")
     func off() async {
         let rig = Rig()
