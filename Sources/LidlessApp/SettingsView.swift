@@ -10,6 +10,19 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("General") {
+                Toggle(isOn: Binding(get: { model.launchAtLogin == .on || model.launchAtLogin == .needsApproval },
+                                     set: { model.setLaunchAtLogin($0) })) {
+                    row("Start Lidless when I log in",
+                        "So agents are looked after again after a restart.")
+                }
+                .disabled(model.launchAtLogin == .unavailable)
+                if let note = model.launchAtLoginError ?? model.launchAtLogin.note {
+                    Text(note).font(.caption).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             Section("Power") {
                 Stepper(value: $model.settings.batteryFloor, in: LidlessSettings.batteryFloorRange, step: 5) {
                     row("Sleep at or below \(model.settings.batteryFloor)% battery",
@@ -57,6 +70,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { model.refreshLaunchAtLogin() }
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
     }

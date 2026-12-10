@@ -94,7 +94,11 @@ and you get a message when Claude finishes. At the Mac, Claude asks on screen as
 
 ## Settings
 
-Menu → **Settings…** (⌘,). Every change is saved and used at once:
+Menu → **Settings…** (⌘,). Every change is saved and used at once.
+
+**Start Lidless when I log in** (off by default) adds Lidless to System Settings → General →
+Login Items, so it's running again after a restart.
+
 
 | Setting | Default | Range |
 |---|---|---|

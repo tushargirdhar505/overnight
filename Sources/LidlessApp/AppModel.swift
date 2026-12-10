@@ -25,6 +25,11 @@ final class AppModel: ObservableObject {
     }
     private let settingsStore = SettingsStore()
 
+    // Launch at login: macOS keeps the truth, read it again whenever Settings opens.
+    private let loginItem = LaunchAtLogin()
+    @Published private(set) var launchAtLogin: LaunchAtLogin.State = .off
+    @Published private(set) var launchAtLoginError: String?
+
     @Published private(set) var phone: PhoneState = .notConnected
     @Published private(set) var phoneError: String?
     @Published private(set) var phoneBusy = false
@@ -273,6 +278,21 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: - Away report
+
+    func refreshLaunchAtLogin() {
+        launchAtLogin = loginItem.state
+    }
+
+    func setLaunchAtLogin(_ on: Bool) {
+        switch loginItem.set(on) {
+        case .success(let state):
+            launchAtLogin = state
+            launchAtLoginError = nil
+        case .failure(let failure):
+            launchAtLogin = loginItem.state
+            launchAtLoginError = failure.message
+        }
+    }
 
     func restoreDefaultSettings() {
         settings = LidlessSettings()
