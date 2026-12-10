@@ -11,6 +11,8 @@ public struct BridgeConfig: Equatable, Sendable {
     public let socketPath: String
     /// `--timeout`, mainly for tests and debugging. Applies to every event.
     public let timeoutOverride: Duration?
+    /// `--agent codex` for Codex's hooks; Claude Code otherwise.
+    public var agent: AgentKind = .claude
 
     public static func defaultSocketPath(homeDirectory: String) -> String {
         homeDirectory + "/Library/Application Support/Lidless/bridge.sock"
@@ -22,12 +24,16 @@ public struct BridgeConfig: Equatable, Sendable {
                                homeDirectory: String) -> BridgeConfig {
         var socket: String?
         var timeout: Duration?
+        var agent = AgentKind.claude
         var i = 0
         while i < arguments.count {
             let value = i + 1 < arguments.count ? arguments[i + 1] : nil
             switch arguments[i] {
             case "--socket":
                 if let value, !value.isEmpty { socket = value }
+                i += 2
+            case "--agent":
+                if let value, let kind = AgentKind(rawValue: value) { agent = kind }
                 i += 2
             case "--timeout":
                 if let value, let seconds = Double(value), seconds.isFinite, seconds > 0, seconds <= 3600 {
@@ -39,8 +45,10 @@ public struct BridgeConfig: Equatable, Sendable {
             }
         }
         if socket == nil, let env = environment["LIDLESS_SOCKET"], !env.isEmpty { socket = env }
-        return BridgeConfig(socketPath: socket ?? defaultSocketPath(homeDirectory: homeDirectory),
-                            timeoutOverride: timeout)
+        var config = BridgeConfig(socketPath: socket ?? defaultSocketPath(homeDirectory: homeDirectory),
+                                  timeoutOverride: timeout)
+        config.agent = agent
+        return config
     }
 
     public func timeout(for kind: HookEventKind) -> Duration {
@@ -65,9 +73,18 @@ public enum BridgeRunner {
     public static func run(input: Data, config: BridgeConfig, transport: Transport) -> HookOutput {
         // Bad input never reaches the app.
         guard let event = try? HookEvent.parse(input),
-              let payload = preparePayload(input) else { return .passThrough }
+              let payload = preparePayload(input).flatMap({ tag($0, agent: config.agent) }) else { return .passThrough }
         let outcome = transport(payload, config.socketPath, config.timeout(for: event.kind))
         return HookOutput.from(outcome, eventKind: event.kind)
+    }
+
+    /// Claude's payloads pass unchanged; others get `"lidless_agent"` added.
+    static func tag(_ payload: String, agent: AgentKind) -> String? {
+        guard agent != .claude else { return payload }
+        guard var object = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any] else { return nil }
+        object[AgentKind.payloadKey] = agent.rawValue
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: .withoutEscapingSlashes) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     /// Small payloads go through byte-for-byte. Large ones lose bulky fields

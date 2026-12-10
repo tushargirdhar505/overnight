@@ -109,7 +109,7 @@ public actor AppEngine {
             return BridgeResponse(id: request.id, decision: .none)
         }
         let r = snapshot.readings
-        Log.engine.info("hook \(String(describing: event.kind), privacy: .public) lid=\(r.lidClosed, privacy: .public) locked=\(r.screenLocked, privacy: .public) idle=\(Int(r.idleSeconds), privacy: .public)s away=\(r.userAway, privacy: .public)")
+        Log.engine.info("hook \(String(describing: event.kind), privacy: .public) agent=\(event.agent.rawValue, privacy: .public) lid=\(r.lidClosed, privacy: .public) locked=\(r.screenLocked, privacy: .public) idle=\(Int(r.idleSeconds), privacy: .public)s away=\(r.userAway, privacy: .public)")
         switch event.kind {
         case .permissionRequest:
             return BridgeResponse(id: request.id, decision: .none).with(await askPhone(event, requestID: request.id))
@@ -117,7 +117,7 @@ public actor AppEngine {
             // Only when you're really away (lid closed or screen locked), and not while
             // background work is still running: Claude will continue.
             if let alerts, r.lidClosed || r.screenLocked, (event.backgroundTaskCount ?? 0) == 0 {
-                await alerts.send(Alerts.finished(folder: StuckDetector.folder(event.cwd), lastMessage: event.lastMessage))
+                await alerts.send(Alerts.finished(folder: event.label, lastMessage: event.lastMessage))
             }
         case .sessionEnd:
             await phone?.sessionEnded(event.sessionID)

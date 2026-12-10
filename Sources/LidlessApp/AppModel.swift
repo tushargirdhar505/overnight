@@ -9,6 +9,10 @@ import LidlessSystem
 final class AppModel: ObservableObject {
     @Published private(set) var snapshot: EngineSnapshot?
     @Published private(set) var hooks: HookInstallStatus?
+    @Published private(set) var codexHooks: HookInstallStatus?
+    /// Codex is on this Mac (its settings folder exists) or already connected.
+    @Published private(set) var codexAvailable = false
+    @Published private(set) var notice: String?
     @Published private(set) var helperInstall: HelperInstallStatus = .notRegistered
     @Published private(set) var problem: String?
     @Published var paused = false {
@@ -83,6 +87,12 @@ final class AppModel: ObservableObject {
     private var settingsFile: ClaudeSettingsFile {
         ClaudeSettingsFile(path: ClaudeSettingsFile.defaultPath(environment: ProcessInfo.processInfo.environment,
                                                                 homeDirectory: home))
+    }
+
+    private var codexFile: ClaudeSettingsFile {
+        ClaudeSettingsFile(path: ClaudeSettingsFile.codexHooksPath(environment: ProcessInfo.processInfo.environment,
+                                                                   homeDirectory: home),
+                           target: .codex)
     }
 
     init() {
@@ -173,6 +183,9 @@ final class AppModel: ObservableObject {
 
     func refreshStatuses() {
         hooks = try? settingsFile.status(bridgePath: bridgePath)
+        codexHooks = try? codexFile.status(bridgePath: bridgePath)
+        let codexFolder = (codexFile.path as NSString).deletingLastPathComponent
+        codexAvailable = FileManager.default.fileExists(atPath: codexFolder) || (codexHooks ?? .notInstalled) != .notInstalled
         helperInstall = installer.status
     }
 
@@ -192,6 +205,27 @@ final class AppModel: ObservableObject {
         _ = try? settingsFile.uninstallHooks()
         refreshStatuses()
     }
+
+    static let codexTrustNotice = "Codex: approve Lidless's hooks once, in Codex → Settings → Hooks (or /hooks in the terminal)."
+
+    func installCodexHooks() {
+        do {
+            _ = try codexFile.installHooks(bridgePath: bridgePath)
+            problem = nil
+            notice = Self.codexTrustNotice
+        } catch {
+            problem = "Couldn't install the Codex hooks: \(error)"
+        }
+        refreshStatuses()
+    }
+
+    func removeCodexHooks() {
+        _ = try? codexFile.uninstallHooks()
+        notice = nil
+        refreshStatuses()
+    }
+
+    func dismissNotice() { notice = nil }
 
     func installHelper() {
         try? installer.register()

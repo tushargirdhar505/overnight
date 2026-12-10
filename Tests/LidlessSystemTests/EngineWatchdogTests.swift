@@ -222,5 +222,7 @@ struct EngineWatchdogTests {
         rig.readings.update { $0.screenLocked = true }
         await rig.event("Stop", extra: #","last_assistant_message":"done""#)
         #expect(rig.alerts.titles == ["✅ app finished"])
+        await rig.event("Stop", session: "c1", extra: #","lidless_agent":"codex""#)
+        #expect(rig.alerts.titles.last == "✅ Codex · app finished")
     }
 }

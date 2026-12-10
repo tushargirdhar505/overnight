@@ -60,6 +60,12 @@ struct MenuContent: View {
             }
         }
 
+        if let notice = model.notice {
+            Divider()
+            Text("ℹ️ " + notice)
+            Button("OK") { model.dismissNotice() }
+        }
+
         if let problem = model.problem {
             Divider()
             Text("⚠️ " + problem)
@@ -75,6 +81,15 @@ struct MenuContent: View {
         } else {
             Button(model.hooks == .needsUpdate ? "Update Claude Code hooks" : "Connect to Claude Code") {
                 model.installHooks()
+            }
+        }
+        if model.codexAvailable {
+            if model.codexHooks == .installed {
+                Button("Remove Codex hooks") { model.removeCodexHooks() }
+            } else {
+                Button(model.codexHooks == .needsUpdate ? "Update Codex hooks" : "Connect to Codex") {
+                    model.installCodexHooks()
+                }
             }
         }
         Button(model.phoneMenuTitle) {

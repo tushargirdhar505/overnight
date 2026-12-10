@@ -21,6 +21,9 @@ public struct TrackedSession: Equatable, Sendable {
     public internal(set) var lastSeen: ContinuousClock.Instant
     public internal(set) var toolUseCount: Int
     public internal(set) var lastToolName: String?
+    public internal(set) var agent: AgentKind = .claude
+    /// Folder name, with "Codex · " for Codex sessions.
+    public var label: String? { agent.label(cwd: cwd) }
 
     public init(id: String, state: SessionState, cwd: String?, startedAt: ContinuousClock.Instant,
                 lastSeen: ContinuousClock.Instant, toolUseCount: Int, lastToolName: String?) {
@@ -70,6 +73,7 @@ public struct SessionTracker: Sendable {
             session.lastToolName = event.toolName ?? session.lastToolName
         }
 
+        session.agent = event.agent
         sessions[event.sessionID] = session
     }
 

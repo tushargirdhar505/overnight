@@ -133,3 +133,15 @@ struct PhoneStatusTextTests {
         #expect(lines.last == MenuText.powerLine(readings))
     }
 }
+
+@Suite("Menu text: Codex")
+struct MenuTextCodexTests {
+    @Test("Codex sessions are named in the menu")
+    func codexLine() throws {
+        var tracker = SessionTracker()
+        let event = try HookEvent.parse(Data(#"{"session_id":"c1","hook_event_name":"UserPromptSubmit","cwd":"/a/app","lidless_agent":"codex"}"#.utf8))
+        tracker.record(event, at: .now)
+        let session = try #require(tracker.sessions["c1"])
+        #expect(MenuText.sessionLine(session) == "Codex · app · working")
+    }
+}

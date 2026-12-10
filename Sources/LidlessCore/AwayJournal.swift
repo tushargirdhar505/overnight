@@ -145,7 +145,7 @@ public struct AwayJournal: Sendable {
     public mutating func record(_ event: HookEvent, at time: ContinuousClock.Instant) {
         guard isAway, event.kind != .sessionEnd else { return }
         var log = sessions[event.sessionID] ?? SessionLog(order: sessions.count, first: time, last: time)
-        if log.folder == nil { log.folder = StuckDetector.folder(event.cwd) }
+        if log.folder == nil { log.folder = event.label }
         log.last = time
         switch event.kind {
         case .preToolUse:

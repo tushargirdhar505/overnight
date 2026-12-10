@@ -92,6 +92,44 @@ struct BridgeBinaryTests {
         #expect(inner["permissionDecisionReason"] as? String == "Denied from phone")
     }
 
+    @Test("Codex: the installed hook command runs through the shell, tags the event, and returns an allow")
+    func codexHook() async throws {
+        let dir = try UnixSocketTests.TempDir(); defer { dir.cleanup() }
+        let received = Locked<[String]>([])
+        let server = UnixSocketServer(path: dir.socketPath) { request in
+            received.update { $0.append(request.payload) }
+            return BridgeResponse(id: request.id, decision: .allow)
+        }
+        try server.start(); defer { server.stop() }
+
+        let file = try HookInstaller.install(into: nil, bridgePath: Self.binary.path, target: .codex)
+        let root = try #require(try JSONSerialization.jsonObject(with: file) as? [String: Any])
+        let group = try #require(((root["hooks"] as? [String: Any])?["PermissionRequest"] as? [[String: Any]])?.first)
+        let command = try #require((group["hooks"] as? [[String: Any]])?.first?["command"] as? String)
+
+        let ask = #"{"session_id":"c1","hook_event_name":"PermissionRequest","cwd":"/a/app","tool_name":"Bash","tool_input":{"command":"ls"},"turn_id":"t1"}"#
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", command]
+        process.environment = ["LIDLESS_SOCKET": dir.socketPath, "PATH": "/usr/bin:/bin"]
+        let input = Pipe(), output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        try process.run()
+        input.fileHandleForWriting.write(Data(ask.utf8))
+        try input.fileHandleForWriting.close()
+        let out = String(data: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        process.waitUntilExit()
+
+        #expect(process.terminationStatus == 0)
+        #expect(out.contains(#""behavior":"allow""#))
+        #expect(out.contains(#""hookEventName":"PermissionRequest""#))
+        let payload = try #require(received.get().first)
+        let event = try HookEvent.parse(Data(payload.utf8))
+        #expect(event.agent == .codex)
+        #expect(event.label == "Codex · app")
+    }
+
     @Test("Lifecycle events reach the app, and print nothing")
     func lifecycleEvent() async throws {
         let dir = try UnixSocketTests.TempDir(); defer { dir.cleanup() }

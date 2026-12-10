@@ -55,7 +55,7 @@ public struct StuckDetector: Sendable {
             var alert: StuckAlert?
             if state.count >= loopThreshold, !state.loopReported {
                 state.loopReported = true
-                alert = .looping(sessionID: event.sessionID, folder: Self.folder(event.cwd),
+                alert = .looping(sessionID: event.sessionID, folder: event.label,
                                  command: command, times: state.count)
             }
             states[event.sessionID] = state
@@ -72,7 +72,7 @@ public struct StuckDetector: Sendable {
             guard time - session.lastSeen >= stallAfter,
                   states[session.id]?.stallReportedFor != session.lastSeen else { continue }
             states[session.id, default: State()].stallReportedFor = session.lastSeen
-            alerts.append(.stalled(sessionID: session.id, folder: Self.folder(session.cwd),
+            alerts.append(.stalled(sessionID: session.id, folder: session.label,
                                    minutes: Int(stallAfter.components.seconds / 60),
                                    lastCommand: states[session.id]?.lastCommand))
         }

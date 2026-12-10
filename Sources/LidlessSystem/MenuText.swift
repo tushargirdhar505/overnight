@@ -48,8 +48,7 @@ public enum MenuText {
     }
 
     public static func sessionLine(_ session: TrackedSession) -> String {
-        let name = session.cwd.map { ($0 as NSString).lastPathComponent }
-            ?? "session " + String(session.id.prefix(8))
+        let name = session.label ?? "session " + String(session.id.prefix(8))
         var parts = [name]
         switch session.state {
         case .working:

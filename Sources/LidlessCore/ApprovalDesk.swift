@@ -69,7 +69,7 @@ public struct ApprovalDesk: Sendable {
             id: requestID,
             token: makeToken(),
             sessionID: event.sessionID,
-            folder: event.cwd.map { URL(fileURLWithPath: $0).lastPathComponent },
+            folder: event.label,
             toolName: tool,
             detail: event.command ?? event.filePath ?? event.toolInputJSON ?? "",
             openedAt: time,

@@ -6,13 +6,25 @@ public enum SettingsFileChange: Equatable, Sendable {
     case updated(backup: String?)
 }
 
-/// Claude Code's user settings file, edited safely:
+/// An agent's hook file (Claude Code's settings.json, or Codex's hooks.json), edited safely:
 /// atomic replace, backup first, symlinks followed, permissions kept, untouched when nothing changes.
 public struct ClaudeSettingsFile: Sendable {
     public static let backupSuffix = ".lidless-backup"
     public let path: String
+    public let target: HookTarget
 
-    public init(path: String) { self.path = path }
+    public init(path: String, target: HookTarget = .claude) {
+        self.path = path
+        self.target = target
+    }
+
+    /// Codex's user-level hooks file: `$CODEX_HOME/hooks.json`, else `~/.codex/hooks.json`.
+    public static func codexHooksPath(environment: [String: String], homeDirectory: String) -> String {
+        if let dir = environment["CODEX_HOME"], !dir.isEmpty {
+            return (dir as NSString).appendingPathComponent("hooks.json")
+        }
+        return homeDirectory + "/.codex/hooks.json"
+    }
 
     public static func defaultPath(environment: [String: String], homeDirectory: String) -> String {
         if let dir = environment["CLAUDE_CONFIG_DIR"], !dir.isEmpty {
@@ -22,7 +34,7 @@ public struct ClaudeSettingsFile: Sendable {
     }
 
     public func installHooks(bridgePath: String) throws -> SettingsFileChange {
-        try update { try HookInstaller.install(into: $0, bridgePath: bridgePath) }
+        try update { try HookInstaller.install(into: $0, bridgePath: bridgePath, target: target) }
     }
 
     public func uninstallHooks() throws -> SettingsFileChange {
@@ -33,7 +45,7 @@ public struct ClaudeSettingsFile: Sendable {
     }
 
     public func status(bridgePath: String) throws -> HookInstallStatus {
-        try HookInstaller.status(of: read(), bridgePath: bridgePath)
+        try HookInstaller.status(of: read(), bridgePath: bridgePath, target: target)
     }
 
     // MARK: - File handling

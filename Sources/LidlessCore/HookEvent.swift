@@ -58,6 +58,10 @@ public struct HookEvent: Equatable, Sendable {
     /// Stop: how many background tasks (shell commands, subagents, …) are still in flight.
     /// nil when Claude Code doesn't send the field.
     public let backgroundTaskCount: Int?
+    /// Which agent sent it (set by the bridge for Codex).
+    public var agent: AgentKind = .claude
+    /// The session's name for people: its folder, with "Codex · " for Codex.
+    public var label: String? { agent.label(cwd: cwd) }
 
     public static func parse(_ data: Data) throws -> HookEvent {
         guard let object = try? JSONSerialization.jsonObject(with: data),
@@ -72,7 +76,7 @@ public struct HookEvent: Equatable, Sendable {
         }
         let toolInput = json["tool_input"] as? [String: Any]
 
-        return HookEvent(
+        var event = HookEvent(
             kind: HookEventKind(name: eventName),
             sessionID: sessionID,
             cwd: json["cwd"] as? String,
@@ -89,6 +93,8 @@ public struct HookEvent: Equatable, Sendable {
             notificationType: json["notification_type"] as? String,
             backgroundTaskCount: (json["background_tasks"] as? [Any])?.count
         )
+        event.agent = (json[AgentKind.payloadKey] as? String).flatMap(AgentKind.init(rawValue:)) ?? .claude
+        return event
     }
 
     private static func compactJSON(_ object: [String: Any]) -> String? {

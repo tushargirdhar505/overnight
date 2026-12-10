@@ -17,6 +17,36 @@ public enum HookInstallStatus: Equatable, Sendable {
     case needsUpdate
 }
 
+/// Which agent's hook file is being edited. Both use the same JSON shape.
+public enum HookTarget: Equatable, Sendable {
+    case claude, codex
+
+    public var events: [String] {
+        switch self {
+        case .claude: HookInstaller.events
+        // Codex has no Notification event.
+        case .codex: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest",
+                      "PostToolUse", "Stop", "SessionEnd"]
+        }
+    }
+
+    /// Seconds the agent waits for the hook.
+    public func timeout(for event: String) -> Int {
+        if event == "PermissionRequest" { return HookInstaller.approvalHookTimeout }
+        // Codex allows SessionEnd at most 3 s.
+        if self == .codex, event == "SessionEnd" { return 3 }
+        return HookInstaller.eventHookTimeout
+    }
+
+    /// Extra arguments so the bridge knows who's calling.
+    var bridgeArguments: String {
+        switch self {
+        case .claude: ""
+        case .codex: " --agent codex"
+        }
+    }
+}
+
 /// Adds and removes `lidless-bridge` in Claude Code's settings JSON (`~/.claude/settings.json`).
 /// Pure: data in, data out. Only our own hook entries are ever touched.
 public enum HookInstaller {
@@ -58,16 +88,16 @@ public enum HookInstaller {
 
     // MARK: - Public operations
 
-    public static func install(into settings: Data?, bridgePath: String) throws -> Data {
-        let command = try command(forBridge: bridgePath)
+    public static func install(into settings: Data?, bridgePath: String, target: HookTarget = .claude) throws -> Data {
+        let command = try command(forBridge: bridgePath) + target.bridgeArguments
         var root = try parse(settings)
         var hooks = try removingOurs(from: root)
 
-        for event in events {
+        for event in target.events {
             var group: [String: Any] = ["hooks": [[
                 "type": "command",
                 "command": command,
-                "timeout": event == "PermissionRequest" ? approvalHookTimeout : eventHookTimeout,
+                "timeout": target.timeout(for: event),
             ]]]
             if toolEvents.contains(event) { group["matcher"] = "*" }
             hooks[event] = (hooks[event] as? [Any] ?? []) + [group]
@@ -84,10 +114,11 @@ public enum HookInstaller {
         return try serialize(root)
     }
 
-    public static func status(of settings: Data?, bridgePath: String) throws -> HookInstallStatus {
+    public static func status(of settings: Data?, bridgePath: String,
+                              target: HookTarget = .claude) throws -> HookInstallStatus {
         let root = try parse(settings)
         guard containsOurs(root) else { return .notInstalled }
-        let reinstalled = try parse(install(into: settings, bridgePath: bridgePath))
+        let reinstalled = try parse(install(into: settings, bridgePath: bridgePath, target: target))
         return NSDictionary(dictionary: root).isEqual(to: reinstalled) ? .installed : .needsUpdate
     }
 

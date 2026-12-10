@@ -92,6 +92,14 @@ and you get a message when Claude finishes. At the Mac, Claude asks on screen as
 - **ntfy (optional):** Phone window → "Also send alerts with ntfy". Lidless makes a random topic
   (kept in the Keychain); subscribe to it in the ntfy app. Alerts only; approvals stay on Telegram.
 
+## Codex
+
+Lidless works with OpenAI's Codex too. Lidless menu → **Connect to Codex** adds its hooks to
+`~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`), keeping any hooks you already have. Then
+approve them once in Codex (Settings → Hooks, or `/hooks` in the CLI): Codex skips new or
+changed hooks until you trust them. Codex sessions show as "Codex · folder" in the menu and on
+your phone, and phone approvals and watchdogs work the same as for Claude Code.
+
 ## Settings
 
 Menu → **Settings…** (⌘,). Every change is saved and used at once.
