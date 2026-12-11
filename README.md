@@ -1,53 +1,42 @@
-# overnight
+# Overnight
 
-Keep AI coding agents (Claude Code, Codex, …) running on a MacBook with the lid closed — safely.
-Open source, early development. *Working name; may change.*
+Keep AI coding agents (Claude Code, Codex) working on your MacBook with the lid closed, and
+stay in control from your phone.
 
-## Layout
+Overnight is a small macOS menu bar app. While an agent is working, it keeps the Mac awake,
+even with the lid shut, and lets it sleep normally as soon as the work is done. When you're
+away, the agent's permission questions come to your phone, and you hear about agents that
+are stuck, finished, or offline.
 
-```
-Sources/OvernightCore/      Pure logic (no UI, no root, no network)
-  HookEvent.swift         Parse Claude Code hook JSON
-  Policy.swift            Decide: stay awake or allow sleep
-  SessionTracker.swift    Track agent sessions (idle / working / waiting), prune crashed ones
-  BridgeProtocol.swift    Bridge ↔ app messages: one JSON object per line
-  HookOutput.swift        Turn the app's answer into Claude Code hook output (fail-safe)
-  UnixSocket.swift        Local Unix socket server (app) and client (bridge)
-  BridgeRunner.swift      Bridge logic: config, payload shrinking, fail-safe flow
-  HookInstaller.swift     Add/remove overnight-bridge in Claude Code's settings JSON (only our entries)
-  ClaudeSettingsFile.swift  Safe file edits: backup, atomic replace, symlinks, permissions
-  OvernightCLI.swift        The `overnight` command's logic
-  Watchdog.swift          Root helper's lease: awake only while the app keeps renewing
-  HelperProtocol.swift    App ↔ root helper messages (versioned JSON)
-  HelperService.swift     Root helper's brain: watchdog + reconcile loop (retries failed pmset)
-  HeartbeatPlanner.swift  App side: policy decision → keepAwake / allowSleep messages
-  Pmset.swift             pmset arguments and output parsing
-Sources/OvernightSystem/    macOS adapters, tested against the real system
-  ProcessRunner.swift     Run a program with a timeout
-  PmsetSleepControl.swift Real pmset, with read-back (pmset exits 0 even when it refuses!)
-  SystemSafety.swift      Battery (IOKit) and heat, for the helper's own backstop
-  CodeSigning.swift       Code-signing requirements and "who signed me"
-  HelperXPC.swift         App ↔ helper XPC; each side checks the other's signature
-  HelperStartup.swift     Helper refuses to start unless root and team-signed
-  AppCommands.swift       The app's terminal commands (install helper, keep-awake, status)
-  AppEngine.swift         The app's brain: hook events → sessions → policy → helper heartbeats
-  BridgeDirectory.swift   The socket's private folder (0700)
-  Readers.swift           Lid state (IOKit) and network (NWPathMonitor)
-  MenuText.swift          Every word and icon the menu shows
-  SMAppServiceInstaller.swift  Registers the helper with launchd via SMAppService
-Sources/OvernightApp/       Overnight.app: menu bar UI (SwiftUI), or terminal commands when given one
-Sources/overnight-helper/   The root helper (launchd + SMAppService)
-Sources/overnight-bridge/   The hook program Claude Code runs (stdin → stdout, always exit 0)
-Sources/overnight/          Command-line helper (`overnight hooks install|uninstall|status`)
-Sources/OvernightTestSupport/  Fakes shared by the test targets (not shipped)
-Tests/OvernightCoreTests/   Unit tests (Swift Testing)
-Tests/OvernightSystemTests/ System adapter tests: fakes plus real pmset (read-only), battery, XPC
-Tests/IntegrationTests/   Real components wired together (hook JSON → tracker → policy,
-                          real sockets in temp folders, the real bridge binary)
-Resources/                Info.plist and the helper's launchd plist (copied into Overnight.app)
-scripts/build-app.sh      Assemble and sign Overnight.app
-spikes/                   One-off hardware experiments (run by hand)
-```
+- **Awake only while agents work.** Claude Code and Codex hooks tell Overnight when a session
+  starts, works and stops. No agents working → normal sleep.
+- **Safe by design.** It always lets the Mac sleep when the battery is low, when it gets too
+  hot, or after a long network drop, and on battery with the lid closed unless you allow it.
+  A root helper holds the keep-awake setting on a short lease: if the app crashes or quits,
+  normal sleep comes back on its own within about 90 seconds.
+- **Approvals on your phone.** Away from the Mac (lid closed, screen locked, or idle), the
+  agent's permission questions go to Telegram with ✅ Allow / ❌ Deny buttons. No answer, or
+  anything goes wrong → the normal dialog on the Mac. Overnight never allows anything by itself.
+- **Watchdogs.** Warnings when an agent stops making progress or repeats the same command,
+  "back online" after a network drop, and a "While you were away" summary when you return.
+- **Optional ntfy** for alerts, and a Settings window for every limit.
+
+Requires macOS 15 or later. Open source under the [MIT License](LICENSE). Early days: for now
+you build it yourself (see [Build and install the app](#build-and-install-the-app)).
+
+## Privacy
+
+Overnight has no servers, no accounts and no analytics.
+
+- Everything runs on your Mac. Hook events go from the agent to the app over a local socket
+  that only your user can open.
+- If you connect a phone, messages go through **Telegram** (your own bot) and, if you turn it
+  on, **ntfy** (ntfy.sh or your own server). They see what's in those messages: folder names,
+  tool names, the command or file an agent wants to use, and short summaries. Common secrets
+  (API keys, tokens, passwords in URLs, private keys) are hidden before anything is sent.
+- Your bot token and ntfy topic are kept in your login Keychain.
+- The activity log (macOS unified log) records event kinds and decisions, never commands,
+  messages or tokens.
 
 ## Hooking into Claude Code
 
@@ -182,6 +171,52 @@ afterwards. The network dropped for ~20 s about 110 s after closing (no sleep in
 log); to investigate with the offline guard. Killing the app with `kill -9` mid-run: the
 helper restored sleep on its own 85 s later.
 
+## Layout
+
+```
+Sources/OvernightCore/      Pure logic (no UI, no root, no network)
+  HookEvent.swift         Parse Claude Code hook JSON
+  Policy.swift            Decide: stay awake or allow sleep
+  SessionTracker.swift    Track agent sessions (idle / working / waiting), prune crashed ones
+  BridgeProtocol.swift    Bridge ↔ app messages: one JSON object per line
+  HookOutput.swift        Turn the app's answer into Claude Code hook output (fail-safe)
+  UnixSocket.swift        Local Unix socket server (app) and client (bridge)
+  BridgeRunner.swift      Bridge logic: config, payload shrinking, fail-safe flow
+  HookInstaller.swift     Add/remove overnight-bridge in Claude Code's settings JSON (only our entries)
+  ClaudeSettingsFile.swift  Safe file edits: backup, atomic replace, symlinks, permissions
+  OvernightCLI.swift        The `overnight` command's logic
+  Watchdog.swift          Root helper's lease: awake only while the app keeps renewing
+  HelperProtocol.swift    App ↔ root helper messages (versioned JSON)
+  HelperService.swift     Root helper's brain: watchdog + reconcile loop (retries failed pmset)
+  HeartbeatPlanner.swift  App side: policy decision → keepAwake / allowSleep messages
+  Pmset.swift             pmset arguments and output parsing
+Sources/OvernightSystem/    macOS adapters, tested against the real system
+  ProcessRunner.swift     Run a program with a timeout
+  PmsetSleepControl.swift Real pmset, with read-back (pmset exits 0 even when it refuses!)
+  SystemSafety.swift      Battery (IOKit) and heat, for the helper's own backstop
+  CodeSigning.swift       Code-signing requirements and "who signed me"
+  HelperXPC.swift         App ↔ helper XPC; each side checks the other's signature
+  HelperStartup.swift     Helper refuses to start unless root and team-signed
+  AppCommands.swift       The app's terminal commands (install helper, keep-awake, status)
+  AppEngine.swift         The app's brain: hook events → sessions → policy → helper heartbeats
+  BridgeDirectory.swift   The socket's private folder (0700)
+  Readers.swift           Lid state (IOKit) and network (NWPathMonitor)
+  MenuText.swift          Every word and icon the menu shows
+  SMAppServiceInstaller.swift  Registers the helper with launchd via SMAppService
+Sources/OvernightApp/       Overnight.app: menu bar UI (SwiftUI), or terminal commands when given one
+Sources/overnight-helper/   The root helper (launchd + SMAppService)
+Sources/overnight-bridge/   The hook program Claude Code runs (stdin → stdout, always exit 0)
+Sources/overnight/          Command-line helper (`overnight hooks install|uninstall|status`)
+Sources/OvernightTestSupport/  Fakes shared by the test targets (not shipped)
+Tests/OvernightCoreTests/   Unit tests (Swift Testing)
+Tests/OvernightSystemTests/ System adapter tests: fakes plus real pmset (read-only), battery, XPC
+Tests/IntegrationTests/   Real components wired together (hook JSON → tracker → policy,
+                          real sockets in temp folders, the real bridge binary)
+Resources/                Info.plist and the helper's launchd plist (copied into Overnight.app)
+scripts/build-app.sh      Assemble and sign Overnight.app
+spikes/                   One-off hardware experiments (run by hand)
+```
+
 ## Develop
 
 Requires macOS 15+ and Xcode 16+ (Swift 6).
@@ -192,3 +227,7 @@ swift test
 ```
 
 Development follows TDD: write a failing test, make it pass, then refactor.
+
+## License
+
+[MIT](LICENSE) © 2026 Tushar Girdhar
