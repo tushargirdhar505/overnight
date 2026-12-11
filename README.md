@@ -25,12 +25,13 @@ Requires macOS 15 or later. Open source under the [MIT License](LICENSE).
 
 ## Install the download
 
-The download is free and isn't notarized by Apple (that needs a paid developer account),
+Download it from **[overnight.tushargirdhar.tech](https://overnight.tushargirdhar.tech)**. The download is free and isn't notarized by Apple (that needs a paid developer account),
 so macOS warns once:
 
-1. Unzip **Overnight.zip** and **drag Overnight.app into Applications**. (Opened from Downloads,
-   macOS runs a temporary copy and Overnight will ask you to move it.)
-2. Open it. macOS says *"Overnight" Not Opened*: click **Done**.
+1. Open **Overnight.dmg** and, in its window, **drag Overnight onto Applications**. Then eject
+   the disk. (Opened straight from the disk or from Downloads, macOS runs a temporary copy and
+   Overnight will ask you to move it.)
+2. Open Overnight from Applications. macOS says *"Overnight" Not Opened*: click **Done**.
 3. **System Settings → Privacy & Security**, scroll down, **Open Anyway**, then **Open**.
 4. Overnight menu → **Install helper…** and enter your Mac password. The helper is copied to
    `/Library/PrivilegedHelperTools` and runs as a launchd daemon.
@@ -172,6 +173,13 @@ build/Overnight.app/Contents/MacOS/Overnight helper uninstall
 Inside the bundle, `overnight` and `overnight-bridge` live in `Contents/Helpers/`: macOS file
 names ignore case, so `Contents/MacOS/overnight` would overwrite the app's `Overnight`.
 
+To make the public download (ad-hoc signed, no name in the signature) as a disk image:
+
+```bash
+scripts/build-app.sh --identity - --release --output dist
+scripts/make-dmg.sh dist/Overnight.app dist/Overnight.dmg
+```
+
 Emergency off switch, whatever state things are in: `sudo pmset -a disablesleep 0`, and
 remove Overnight under System Settings → General → Login Items.
 
@@ -232,8 +240,11 @@ Tests/OvernightCoreTests/   Unit tests (Swift Testing)
 Tests/OvernightSystemTests/ System adapter tests: fakes plus real pmset (read-only), battery, XPC
 Tests/IntegrationTests/   Real components wired together (hook JSON → tracker → policy,
                           real sockets in temp folders, the real bridge binary)
-Resources/                Info.plist and the helper's launchd plist (copied into Overnight.app)
+Resources/                Info.plist, the helper's launchd plist, the app icon, the .dmg background
 scripts/build-app.sh      Assemble and sign Overnight.app
+scripts/make-dmg.sh       Pack Overnight.app into Overnight.dmg (drag-to-Applications window)
+design/                   App icon and .dmg background artwork, and the scripts that draw them
+website/                  overnight.tushargirdhar.tech (Next.js, deployed to GitHub Pages)
 spikes/                   One-off hardware experiments (run by hand)
 ```
 

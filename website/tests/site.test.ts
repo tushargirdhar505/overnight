@@ -26,8 +26,8 @@ describe("site facts", () => {
     expect(site.version).toBe(appVersion());
   });
 
-  it("download points at this version's release file (not /latest, which skips pre-releases)", () => {
-    expect(site.downloadUrl).toBe(`https://github.com/tushargirdhar505/overnight/releases/download/v${appVersion()}/Overnight.zip`);
+  it("download points at this version's .dmg release file (not /latest, which skips pre-releases)", () => {
+    expect(site.downloadUrl).toBe(`https://github.com/tushargirdhar505/overnight/releases/download/v${appVersion()}/Overnight.dmg`);
   });
 
   it("is served at the custom domain", () => {
@@ -92,5 +92,14 @@ describe("phone setup matches the app", () => {
     const minutes = readme.match(/no answer within (\d+) minutes/)?.[1];
     expect(minutes).toBeDefined();
     expect(read("components/PhoneChat.tsx")).toContain(`Answer within ${minutes} min, or it waits for you on the Mac.`);
+  });
+});
+
+describe("install steps fit the .dmg", () => {
+  it("tell people to open the disk image and drag Overnight to Applications", () => {
+    const install = readFileSync(join(root, "components/Install.tsx"), "utf8");
+    expect(install).toContain("Overnight.dmg");
+    expect(install).toMatch(/drag <b>Overnight<\/b> onto <b>Applications<\/b>/);
+    expect(install).not.toContain("unzip");
   });
 });

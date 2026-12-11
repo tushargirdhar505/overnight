@@ -8,7 +8,7 @@ export const site = {
   version,
   repo,
   releaseUrl: `${repo}/releases/tag/v${version}`,
-  downloadUrl: `${repo}/releases/download/v${version}/Overnight.zip`,
+  downloadUrl: `${repo}/releases/download/v${version}/Overnight.dmg`,
   licenseUrl: `${repo}/blob/main/LICENSE`,
   requirements: ["Apple Silicon", "macOS 15 or later"],
   uninstallCommand: "/Applications/Overnight.app/Contents/MacOS/Overnight helper uninstall",

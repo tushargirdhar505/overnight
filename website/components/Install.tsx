@@ -5,8 +5,8 @@ import { site } from "@/lib/site";
 import { Eyebrow, Heading, Reveal } from "./Reveal";
 
 const steps = [
-  <>Download <a className="font-semibold underline underline-offset-4" href={site.downloadUrl}>Overnight.zip</a>, unzip it, and <b>drag Overnight into Applications</b>.</>,
-  <>Open it. When macOS says <i>“Overnight” Not Opened</i>, click <b>Done</b>.</>,
+  <>Download <a className="font-semibold underline underline-offset-4" href={site.downloadUrl}>Overnight.dmg</a> and open it. In the window, drag <b>Overnight</b> onto <b>Applications</b>, then eject the disk.</>,
+  <>Open Overnight from Applications. When macOS says <i>“Overnight” Not Opened</i>, click <b>Done</b>.</>,
   <>Go to <b>System Settings → Privacy &amp; Security</b>, scroll down, click <b>Open Anyway</b>, then <b>Open</b>.</>,
   <>In the menu bar, click Overnight → <b>Install helper…</b> and enter your Mac password.</>,
   <>Click <b>Connect to Claude Code</b> (and <b>Connect to Codex</b>). For phone approvals, click <b>Connect phone…</b> (see the <a className="underline underline-offset-4" href="#telegram">Telegram guide</a>).</>,
