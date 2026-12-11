@@ -11,6 +11,7 @@
 #
 # Layout:
 #   Overnight.app/Contents/Info.plist
+#   Overnight.app/Contents/Resources/AppIcon.icns
 #   Overnight.app/Contents/MacOS/{Overnight, overnight-helper}
 #   Overnight.app/Contents/Helpers/{overnight, overnight-bridge}   (not in MacOS: file names ignore
 #                                                             case, so "overnight" == "Overnight")
@@ -46,9 +47,10 @@ fi
 
 app="$output/Overnight.app"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Library/LaunchDaemons"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Library/LaunchDaemons" "$app/Contents/Resources"
 
 cp "$repo/Resources/Info.plist" "$app/Contents/Info.plist"
+cp "$repo/Resources/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 cp "$repo/Resources/tech.tushargirdhar.overnight.helper.plist" "$app/Contents/Library/LaunchDaemons/"
 cp "$products/OvernightApp" "$app/Contents/MacOS/Overnight"
 cp "$products/overnight-helper" "$app/Contents/MacOS/overnight-helper"
