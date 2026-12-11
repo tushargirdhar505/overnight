@@ -1,0 +1,96 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { site } from "@/lib/site";
+
+const root = join(__dirname, "..");
+const repo = join(root, "..");
+
+function appVersion(): string {
+  const plist = readFileSync(join(repo, "Resources/Info.plist"), "utf8");
+  const m = plist.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/);
+  if (!m) throw new Error("no version in Info.plist");
+  return m[1];
+}
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return sourceFiles(p);
+    return /\.(tsx?|css|mjs)$/.test(name) ? [p] : [];
+  });
+}
+
+describe("site facts", () => {
+  it("version matches the app", () => {
+    expect(site.version).toBe(appVersion());
+  });
+
+  it("download points at this version's release file (not /latest, which skips pre-releases)", () => {
+    expect(site.downloadUrl).toBe(`https://github.com/tushargirdhar505/overnight/releases/download/v${appVersion()}/Overnight.zip`);
+  });
+
+  it("is served at the custom domain", () => {
+    expect(readFileSync(join(root, "public/CNAME"), "utf8").trim()).toBe("overnight.tushargirdhar.tech");
+    expect(site.url).toBe("https://overnight.tushargirdhar.tech");
+  });
+
+  it("builds to static files for GitHub Pages", () => {
+    const config = readFileSync(join(root, "next.config.ts"), "utf8");
+    expect(config).toMatch(/output:\s*"export"/);
+    expect(config).not.toMatch(/cacheComponents:\s*true/);
+    expect(config).not.toMatch(/partialPrefetching:\s*true/);
+  });
+});
+
+describe("privacy", () => {
+  const files = [...sourceFiles(join(root, "app")), ...sourceFiles(join(root, "components")), ...sourceFiles(join(root, "lib"))];
+
+  it("loads no third-party scripts, trackers or fonts at runtime", () => {
+    for (const f of files) {
+      const text = readFileSync(f, "utf8");
+      for (const host of ["googleapis.com", "gstatic.com", "google-analytics", "googletagmanager", "plausible", "vercel-insights", "unpkg.com", "jsdelivr"]) {
+        expect(text.includes(host), `${f} mentions ${host}`).toBe(false);
+      }
+      expect(/<script[^>]+src=["']https?:/.test(text), `${f} loads a remote script`).toBe(false);
+    }
+  });
+
+  it("contains no personal email addresses", () => {
+    for (const f of files) {
+      expect(/@(gmail|yahoo)\./i.test(readFileSync(f, "utf8")), f).toBe(false);
+    }
+  });
+});
+
+describe("phone setup matches the app", () => {
+  const read = (p: string) => readFileSync(join(root, p), "utf8");
+  const swift = (p: string) => readFileSync(join(repo, p), "utf8");
+
+  it("the Telegram guide uses the app's real menu item, buttons and toggle", () => {
+    const guide = read("components/TelegramGuide.tsx");
+    const phoneView = swift("Sources/OvernightApp/PhoneView.swift");
+    const appModel = swift("Sources/OvernightApp/AppModel.swift");
+    expect(appModel).toContain('"Connect phone…"');
+    expect(guide).toContain("Connect phone…");
+    for (const label of ["Ask on my phone when I'm away from the Mac", "Send test message", "/newbot"]) {
+      expect(phoneView).toContain(label);
+      expect(guide).toContain(label);
+    }
+    expect(guide).toContain("https://t.me/BotFather");
+    expect(read("components/HowItWorks.tsx")).toContain("<TelegramGuide");
+  });
+
+  it("install steps send people to Connect phone…, not Settings", () => {
+    const install = read("components/Install.tsx");
+    expect(install).toContain("Connect phone…");
+    expect(install).not.toMatch(/open <b>Settings<\/b> and link/);
+  });
+
+  it("the example approval uses the app's answer window", () => {
+    const readme = swift("README.md");
+    const minutes = readme.match(/no answer within (\d+) minutes/)?.[1];
+    expect(minutes).toBeDefined();
+    expect(read("components/PhoneChat.tsx")).toContain(`Answer within ${minutes} min, or it waits for you on the Mac.`);
+  });
+});
