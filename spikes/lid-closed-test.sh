@@ -12,7 +12,7 @@
 set -u
 DRY_RUN=0; [[ "${1:-}" == "--dry-run" ]] && DRY_RUN=1
 
-OUT_DIR="$HOME/lidless-spike-results"
+OUT_DIR="$HOME/overnight-spike-results"
 mkdir -p "$OUT_DIR"
 STAMP=$(date +%Y%m%d-%H%M%S)
 LOG="$OUT_DIR/lid-test-$STAMP.log"
@@ -53,7 +53,7 @@ max_gap() {
 closed_ticks() { grep -c "phase=$1 lid=CLOSED" "$LOG"; }
 
 # ---------- pre-flight ----------
-echo "Lidless lid-closed spike — $(sysctl -n hw.model), macOS $(sw_vers -productVersion)"
+echo "Overnight lid-closed spike — $(sysctl -n hw.model), macOS $(sw_vers -productVersion)"
 echo "Log: $LOG"
 echo "Now: lid=$(lid_state) power=$(power_source) batt=$(battery_pct) SleepDisabled=$(sleep_disabled)"
 

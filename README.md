@@ -1,4 +1,4 @@
-# lidless
+# overnight
 
 Keep AI coding agents (Claude Code, Codex, …) running on a MacBook with the lid closed — safely.
 Open source, early development. *Working name; may change.*
@@ -6,7 +6,7 @@ Open source, early development. *Working name; may change.*
 ## Layout
 
 ```
-Sources/LidlessCore/      Pure logic (no UI, no root, no network)
+Sources/OvernightCore/      Pure logic (no UI, no root, no network)
   HookEvent.swift         Parse Claude Code hook JSON
   Policy.swift            Decide: stay awake or allow sleep
   SessionTracker.swift    Track agent sessions (idle / working / waiting), prune crashed ones
@@ -14,15 +14,15 @@ Sources/LidlessCore/      Pure logic (no UI, no root, no network)
   HookOutput.swift        Turn the app's answer into Claude Code hook output (fail-safe)
   UnixSocket.swift        Local Unix socket server (app) and client (bridge)
   BridgeRunner.swift      Bridge logic: config, payload shrinking, fail-safe flow
-  HookInstaller.swift     Add/remove lidless-bridge in Claude Code's settings JSON (only our entries)
+  HookInstaller.swift     Add/remove overnight-bridge in Claude Code's settings JSON (only our entries)
   ClaudeSettingsFile.swift  Safe file edits: backup, atomic replace, symlinks, permissions
-  LidlessCLI.swift        The `lidless` command's logic
+  OvernightCLI.swift        The `overnight` command's logic
   Watchdog.swift          Root helper's lease: awake only while the app keeps renewing
   HelperProtocol.swift    App ↔ root helper messages (versioned JSON)
   HelperService.swift     Root helper's brain: watchdog + reconcile loop (retries failed pmset)
   HeartbeatPlanner.swift  App side: policy decision → keepAwake / allowSleep messages
   Pmset.swift             pmset arguments and output parsing
-Sources/LidlessSystem/    macOS adapters, tested against the real system
+Sources/OvernightSystem/    macOS adapters, tested against the real system
   ProcessRunner.swift     Run a program with a timeout
   PmsetSleepControl.swift Real pmset, with read-back (pmset exits 0 even when it refuses!)
   SystemSafety.swift      Battery (IOKit) and heat, for the helper's own backstop
@@ -35,17 +35,17 @@ Sources/LidlessSystem/    macOS adapters, tested against the real system
   Readers.swift           Lid state (IOKit) and network (NWPathMonitor)
   MenuText.swift          Every word and icon the menu shows
   SMAppServiceInstaller.swift  Registers the helper with launchd via SMAppService
-Sources/LidlessApp/       Lidless.app: menu bar UI (SwiftUI), or terminal commands when given one
-Sources/lidless-helper/   The root helper (launchd + SMAppService)
-Sources/lidless-bridge/   The hook program Claude Code runs (stdin → stdout, always exit 0)
-Sources/lidless/          Command-line helper (`lidless hooks install|uninstall|status`)
-Sources/LidlessTestSupport/  Fakes shared by the test targets (not shipped)
-Tests/LidlessCoreTests/   Unit tests (Swift Testing)
-Tests/LidlessSystemTests/ System adapter tests: fakes plus real pmset (read-only), battery, XPC
+Sources/OvernightApp/       Overnight.app: menu bar UI (SwiftUI), or terminal commands when given one
+Sources/overnight-helper/   The root helper (launchd + SMAppService)
+Sources/overnight-bridge/   The hook program Claude Code runs (stdin → stdout, always exit 0)
+Sources/overnight/          Command-line helper (`overnight hooks install|uninstall|status`)
+Sources/OvernightTestSupport/  Fakes shared by the test targets (not shipped)
+Tests/OvernightCoreTests/   Unit tests (Swift Testing)
+Tests/OvernightSystemTests/ System adapter tests: fakes plus real pmset (read-only), battery, XPC
 Tests/IntegrationTests/   Real components wired together (hook JSON → tracker → policy,
                           real sockets in temp folders, the real bridge binary)
-Resources/                Info.plist and the helper's launchd plist (copied into Lidless.app)
-scripts/build-app.sh      Assemble and sign Lidless.app
+Resources/                Info.plist and the helper's launchd plist (copied into Overnight.app)
+scripts/build-app.sh      Assemble and sign Overnight.app
 spikes/                   One-off hardware experiments (run by hand)
 ```
 
@@ -53,14 +53,14 @@ spikes/                   One-off hardware experiments (run by hand)
 
 ```bash
 swift build
-.build/debug/lidless hooks install     # adds lidless-bridge to ~/.claude/settings.json
-.build/debug/lidless hooks status
-.build/debug/lidless hooks uninstall   # removes only lidless's entries
+.build/debug/overnight hooks install     # adds overnight-bridge to ~/.claude/settings.json
+.build/debug/overnight hooks status
+.build/debug/overnight hooks uninstall   # removes only overnight's entries
 ```
 
-Install backs up the previous file to `settings.json.lidless-backup`, leaves every other
+Install backs up the previous file to `settings.json.overnight-backup`, leaves every other
 setting and hook alone, and refuses to touch a settings file that isn't valid JSON.
-`CLAUDE_CONFIG_DIR` is honoured. Without the Lidless app running, the bridge does nothing
+`CLAUDE_CONFIG_DIR` is honoured. Without the Overnight app running, the bridge does nothing
 and Claude Code behaves exactly as before.
 
 ## Approvals on your phone (Telegram)
@@ -70,8 +70,8 @@ mouse), Claude Code's permission requests go to Telegram with **Allow** and **De
 and you get a message when Claude finishes. At the Mac, Claude asks on screen as usual.
 
 - Uses Claude Code's `PermissionRequest` hook, which only fires when Claude would ask you.
-- Fail-safe: not paired, can't send, no answer within 9 minutes, or Lidless quits → the hook
-  prints nothing and the normal dialog appears on the Mac. Lidless never allows on its own.
+- Fail-safe: not paired, can't send, no answer within 9 minutes, or Overnight quits → the hook
+  prints nothing and the normal dialog appears on the Mac. Overnight never allows on its own.
 - Pairing: menu → **Connect phone…**, paste a token from @BotFather, then open the bot with the
   one-time link (or send the 8-character code). Only that private chat is obeyed afterwards.
 - The bot token lives in the login Keychain. Messages are plain text; things that look like
@@ -82,19 +82,19 @@ and you get a message when Claude finishes. At the Mac, Claude asks on screen as
 ## Watchdogs and the away report
 
 - **Stuck agents:** while you're away, a working agent that sends nothing for 15 minutes, or runs
-  the same shell command 5 times in a row, triggers a warning on your phone. Lidless only warns.
+  the same shell command 5 times in a row, triggers a warning on your phone. Overnight only warns.
 - **Network drops:** logged; if one lasts 30 s or more while you're away (or the lid is closed),
   you get "📶 Back online" with how long it lasted. After 5 minutes offline the Mac may sleep.
 - **While you were away:** come back after 30+ minutes and you get a summary (agents, tools,
   approvals, stuck warnings, early sleeps, network drops) on your phone and in the menu.
 - **"Finished"** messages need the lid closed or the screen locked (approvals still go to the
   phone after 2 minutes idle).
-- **ntfy (optional):** Phone window → "Also send alerts with ntfy". Lidless makes a random topic
+- **ntfy (optional):** Phone window → "Also send alerts with ntfy". Overnight makes a random topic
   (kept in the Keychain); subscribe to it in the ntfy app. Alerts only; approvals stay on Telegram.
 
 ## Codex
 
-Lidless works with OpenAI's Codex too. Lidless menu → **Connect to Codex** adds its hooks to
+Overnight works with OpenAI's Codex too. Overnight menu → **Connect to Codex** adds its hooks to
 `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`), keeping any hooks you already have. Then
 approve them once in Codex (Settings → Hooks, or `/hooks` in the CLI): Codex skips new or
 changed hooks until you trust them. Codex sessions show as "Codex · folder" in the menu and on
@@ -104,7 +104,7 @@ your phone, and phone approvals and watchdogs work the same as for Claude Code.
 
 Menu → **Settings…** (⌘,). Every change is saved and used at once.
 
-**Start Lidless when I log in** (off by default) adds Lidless to System Settings → General →
+**Start Overnight when I log in** (off by default) adds Overnight to System Settings → General →
 Login Items, so it's running again after a restart.
 
 
@@ -122,11 +122,11 @@ Overheating always lets the Mac sleep; that can't be turned off.
 
 ## Activity log
 
-Lidless logs hook events, approval routing, network drops and alert results (never commands,
+Overnight logs hook events, approval routing, network drops and alert results (never commands,
 messages or tokens) to the macOS unified log:
 
 ```bash
-/usr/bin/log show --last 1h --info --predicate 'subsystem == "dev.lidless.app" AND process == "Lidless"'
+/usr/bin/log show --last 1h --info --predicate 'subsystem == "tech.tushargirdhar.overnight" AND process == "Overnight"'
 ```
 
 (Use `/usr/bin/log`: in zsh, `log` is a different built-in command. The `process` filter
@@ -143,7 +143,7 @@ A small root helper runs `pmset -a disablesleep 1|0`. It doesn't trust the app:
 - **Reconcile.** Every few seconds the helper compares what it wants with what it last
   applied successfully, and retries a failed `pmset` call.
 - **Start and stop.** On start and on exit the helper always turns sleep back on.
-- **Who may talk to it.** Over XPC, the helper accepts only the Lidless app signed by the
+- **Who may talk to it.** Over XPC, the helper accepts only the Overnight app signed by the
   same Apple team, and the app accepts only the matching signed helper.
 
 ## Build and install the app
@@ -154,17 +154,17 @@ Manage Certificates; a free Apple ID works). The root helper refuses to run unsi
 ```bash
 security find-identity -v -p codesigning            # copy your identity's hash or name
 scripts/build-app.sh --identity "Apple Development: …"
-build/Lidless.app/Contents/MacOS/Lidless helper install   # then approve in System Settings
-open build/Lidless.app                                    # menu bar app; then "Connect to Claude Code"
-build/Lidless.app/Contents/MacOS/Lidless keep-awake 60
-build/Lidless.app/Contents/MacOS/Lidless helper uninstall
+build/Overnight.app/Contents/MacOS/Overnight helper install   # then approve in System Settings
+open build/Overnight.app                                    # menu bar app; then "Connect to Claude Code"
+build/Overnight.app/Contents/MacOS/Overnight keep-awake 60
+build/Overnight.app/Contents/MacOS/Overnight helper uninstall
 ```
 
-Inside the bundle, `lidless` and `lidless-bridge` live in `Contents/Helpers/`: macOS file
-names ignore case, so `Contents/MacOS/lidless` would overwrite the app's `Lidless`.
+Inside the bundle, `overnight` and `overnight-bridge` live in `Contents/Helpers/`: macOS file
+names ignore case, so `Contents/MacOS/overnight` would overwrite the app's `Overnight`.
 
 Emergency off switch, whatever state things are in: `sudo pmset -a disablesleep 0`, and
-remove Lidless under System Settings → General → Login Items.
+remove Overnight under System Settings → General → Login Items.
 
 ## Spikes
 

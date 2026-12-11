@@ -1,10 +1,10 @@
 import Foundation
 import Testing
-@testable import LidlessCore
+@testable import OvernightCore
 
-/// Builds a real Lidless.app with scripts/build-app.sh (ad-hoc signed: no keychain needed)
+/// Builds a real Overnight.app with scripts/build-app.sh (ad-hoc signed: no keychain needed)
 /// from the binaries this test run already built, then inspects it.
-@Suite("Integration: Lidless.app bundle", .serialized)
+@Suite("Integration: Overnight.app bundle", .serialized)
 struct AppBundleTests {
 
     static let repo = URL(fileURLWithPath: #filePath)
@@ -26,7 +26,7 @@ struct AppBundleTests {
             let text = String(decoding: log.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             process.waitUntilExit()
             guard process.terminationStatus == 0 else { throw BuildFailed(log: text) }
-            return .success(out.appendingPathComponent("Lidless.app"))
+            return .success(out.appendingPathComponent("Overnight.app"))
         } catch { return .failure(error) }
     }()
     struct BuildFailed: Error { let log: String }
@@ -49,9 +49,9 @@ struct AppBundleTests {
     @Test("Has the layout launchd and SMAppService expect")
     func layout() throws {
         let app = try app()
-        for path in ["Contents/Info.plist", "Contents/MacOS/Lidless", "Contents/MacOS/lidless-helper",
-                     "Contents/Helpers/lidless-bridge", "Contents/Helpers/lidless",
-                     "Contents/Library/LaunchDaemons/dev.lidless.helper.plist"] {
+        for path in ["Contents/Info.plist", "Contents/MacOS/Overnight", "Contents/MacOS/overnight-helper",
+                     "Contents/Helpers/overnight-bridge", "Contents/Helpers/overnight",
+                     "Contents/Library/LaunchDaemons/tech.tushargirdhar.overnight.helper.plist"] {
             #expect(FileManager.default.fileExists(atPath: app.appendingPathComponent(path).path), "\(path)")
         }
     }
@@ -63,10 +63,10 @@ struct AppBundleTests {
     }
 
     @Test("Each program is signed with its own identifier and the hardened runtime", arguments: [
-        ("", "dev.lidless.app"),
-        ("Contents/MacOS/lidless-helper", "dev.lidless.helper"),
-        ("Contents/Helpers/lidless-bridge", "dev.lidless.bridge"),
-        ("Contents/Helpers/lidless", "dev.lidless.cli"),
+        ("", "tech.tushargirdhar.overnight"),
+        ("Contents/MacOS/overnight-helper", "tech.tushargirdhar.overnight.helper"),
+        ("Contents/Helpers/overnight-bridge", "tech.tushargirdhar.overnight.bridge"),
+        ("Contents/Helpers/overnight", "tech.tushargirdhar.overnight.cli"),
     ])
     func identifiers(path: String, identifier: String) throws {
         let target = path.isEmpty ? try app().path : try app().appendingPathComponent(path).path
@@ -79,20 +79,20 @@ struct AppBundleTests {
     func appRunsInBundle() throws {
         // Before the first registration macOS reports "not found" whether or not the plist is
         // there, so this can't prove the plist is found; installing for real does.
-        let r = try run(try app().appendingPathComponent("Contents/MacOS/Lidless").path, ["helper", "status"])
+        let r = try run(try app().appendingPathComponent("Contents/MacOS/Overnight").path, ["helper", "status"])
         #expect(r.code == 0)
         #expect(r.out.hasPrefix("Helper: "), "\(r.out)")
     }
 
     @Test("The bundled CLI works from inside the app")
     func bundledCLI() throws {
-        let r = try run(try app().appendingPathComponent("Contents/Helpers/lidless").path, ["--version"])
-        #expect(r.out == "lidless \(Lidless.version)\n")
+        let r = try run(try app().appendingPathComponent("Contents/Helpers/overnight").path, ["--version"])
+        #expect(r.out == "overnight \(Overnight.version)\n")
     }
 
-    @Test("App and CLI don't collide (macOS file names ignore case: Lidless == lidless)")
+    @Test("App and CLI don't collide (macOS file names ignore case: Overnight == overnight)")
     func noCaseCollision() throws {
-        let r = try run(try app().appendingPathComponent("Contents/MacOS/Lidless").path, ["--help"])
+        let r = try run(try app().appendingPathComponent("Contents/MacOS/Overnight").path, ["--help"])
         #expect(r.out.contains("helper install"))
     }
 

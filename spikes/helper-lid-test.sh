@@ -1,29 +1,29 @@
 #!/bin/bash
-# Lid-closed test driven by the installed Lidless root helper (no manual pmset, no sudo).
+# Lid-closed test driven by the installed Overnight root helper (no manual pmset, no sudo).
 #
-#   spikes/helper-lid-test.sh [path/to/Lidless.app]
+#   spikes/helper-lid-test.sh [path/to/Overnight.app]
 #
-# Needs: the charger plugged in, and the helper installed (Lidless helper install).
+# Needs: the charger plugged in, and the helper installed (Overnight helper install).
 # Spoken cues tell you when to close and open the lid. Logs every 5 s to
-# ~/lidless-spike-results/, then prints a verdict. Normal sleep is restored at the end,
+# ~/overnight-spike-results/, then prints a verdict. Normal sleep is restored at the end,
 # and by the helper's watchdog within ~90 s even if this script is killed.
 
 set -uo pipefail
 
-app="${1:-$(cd "$(dirname "$0")/.." && pwd)/build/Lidless.app}"
-lidless="$app/Contents/MacOS/Lidless"
+app="${1:-$(cd "$(dirname "$0")/.." && pwd)/build/Overnight.app}"
+overnight="$app/Contents/MacOS/Overnight"
 total=200          # seconds of keep-awake
 close_at=15        # say "close the lid" at this second
 open_at=135        # say "open the lid" at this second
 
 pmset -g batt | grep -q "AC Power" || { echo "Plug in the charger first."; exit 1; }
-"$lidless" helper status | grep -q "installed and enabled" || { echo "Helper not installed: $lidless helper install"; exit 1; }
+"$overnight" helper status | grep -q "installed and enabled" || { echo "Helper not installed: $overnight helper install"; exit 1; }
 
-mkdir -p ~/lidless-spike-results
-log=~/lidless-spike-results/helper-lid-$(date +%Y%m%d-%H%M%S).log
+mkdir -p ~/overnight-spike-results
+log=~/overnight-spike-results/helper-lid-$(date +%Y%m%d-%H%M%S).log
 echo "epoch time lid power sleepDisabled net" > "$log"
 
-"$lidless" keep-awake "$total" > "$log.app" 2>&1 &
+"$overnight" keep-awake "$total" > "$log.app" 2>&1 &
 app_pid=$!
 trap 'kill $app_pid 2>/dev/null' EXIT
 

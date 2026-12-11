@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import LidlessCore
+import OvernightCore
 
 /// Raw hook JSON → HookEvent.parse → SessionTracker → Policy.decide.
 /// Uses only the public API, the way the app will.

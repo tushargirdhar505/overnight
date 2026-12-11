@@ -1,20 +1,20 @@
 #!/bin/bash
-# Assemble and sign Lidless.app.
+# Assemble and sign Overnight.app.
 #
 #   scripts/build-app.sh --identity "Apple Development: …" [--output DIR] [--products DIR] [--release]
 #
 #   --identity   Signing identity (see: security find-identity -v -p codesigning), or "-" for
 #                ad-hoc signing (tests only: the root helper refuses to run ad-hoc signed).
-#   --output     Where to put Lidless.app (default: ./build).
+#   --output     Where to put Overnight.app (default: ./build).
 #   --products   Use already-built binaries from this folder instead of running `swift build`.
 #   --release    Build the release configuration (default: debug).
 #
 # Layout:
-#   Lidless.app/Contents/Info.plist
-#   Lidless.app/Contents/MacOS/{Lidless, lidless-helper}
-#   Lidless.app/Contents/Helpers/{lidless, lidless-bridge}   (not in MacOS: file names ignore
-#                                                             case, so "lidless" == "Lidless")
-#   Lidless.app/Contents/Library/LaunchDaemons/dev.lidless.helper.plist
+#   Overnight.app/Contents/Info.plist
+#   Overnight.app/Contents/MacOS/{Overnight, overnight-helper}
+#   Overnight.app/Contents/Helpers/{overnight, overnight-bridge}   (not in MacOS: file names ignore
+#                                                             case, so "overnight" == "Overnight")
+#   Overnight.app/Contents/Library/LaunchDaemons/tech.tushargirdhar.overnight.helper.plist
 
 set -euo pipefail
 
@@ -44,26 +44,26 @@ if [ -z "$products" ]; then
     products="$(cd "$repo" && swift build -c "$configuration" --show-bin-path)"
 fi
 
-app="$output/Lidless.app"
+app="$output/Overnight.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Library/LaunchDaemons"
 
 cp "$repo/Resources/Info.plist" "$app/Contents/Info.plist"
-cp "$repo/Resources/dev.lidless.helper.plist" "$app/Contents/Library/LaunchDaemons/"
-cp "$products/LidlessApp" "$app/Contents/MacOS/Lidless"
-cp "$products/lidless-helper" "$app/Contents/MacOS/lidless-helper"
-cp "$products/lidless-bridge" "$app/Contents/Helpers/lidless-bridge"
-cp "$products/lidless" "$app/Contents/Helpers/lidless"
+cp "$repo/Resources/tech.tushargirdhar.overnight.helper.plist" "$app/Contents/Library/LaunchDaemons/"
+cp "$products/OvernightApp" "$app/Contents/MacOS/Overnight"
+cp "$products/overnight-helper" "$app/Contents/MacOS/overnight-helper"
+cp "$products/overnight-bridge" "$app/Contents/Helpers/overnight-bridge"
+cp "$products/overnight" "$app/Contents/Helpers/overnight"
 
 sign() { # identifier, path
     codesign --force --options runtime --timestamp=none --sign "$identity" --identifier "$1" "$2"
 }
 
 # Inner programs first, then the bundle (whose signature covers them).
-sign dev.lidless.helper "$app/Contents/MacOS/lidless-helper"
-sign dev.lidless.bridge "$app/Contents/Helpers/lidless-bridge"
-sign dev.lidless.cli "$app/Contents/Helpers/lidless"
-sign dev.lidless.app "$app"
+sign tech.tushargirdhar.overnight.helper "$app/Contents/MacOS/overnight-helper"
+sign tech.tushargirdhar.overnight.bridge "$app/Contents/Helpers/overnight-bridge"
+sign tech.tushargirdhar.overnight.cli "$app/Contents/Helpers/overnight"
+sign tech.tushargirdhar.overnight "$app"
 
 codesign --verify --deep --strict "$app"
 echo "Built $app"

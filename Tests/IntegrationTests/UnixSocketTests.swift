@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-@testable import LidlessCore
-import LidlessTestSupport
+@testable import OvernightCore
+import OvernightTestSupport
 
 /// Real Unix domain sockets. Every test gets its own temporary folder,
 /// so tests can run in parallel without touching each other or the real app.

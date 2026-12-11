@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>dev.lidless.app</string>
+	<string>tech.tushargirdhar.overnight</string>
 	<key>CFBundleName</key>
-	<string>Lidless</string>
+	<string>Overnight</string>
 	<key>CFBundleExecutable</key>
-	<string>Lidless</string>
+	<string>Overnight</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

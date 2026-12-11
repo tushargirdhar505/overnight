@@ -1,11 +1,11 @@
 import Foundation
 import Testing
-@testable import LidlessCore
-import LidlessTestSupport
+@testable import OvernightCore
+import OvernightTestSupport
 
-/// Runs the real compiled `lidless-bridge` as a child process, exactly like Claude Code does:
+/// Runs the real compiled `overnight-bridge` as a child process, exactly like Claude Code does:
 /// hook JSON on stdin → decision JSON on stdout + exit code.
-@Suite("Integration: lidless-bridge binary")
+@Suite("Integration: overnight-bridge binary")
 struct BridgeBinaryTests {
 
     struct Result {
@@ -19,7 +19,7 @@ struct BridgeBinaryTests {
     /// `Bundle(for:)` on a class from this test module finds that .xctest wherever the build put it.
     static let binary: URL = Bundle(for: BundleMarker.self).bundleURL
         .deletingLastPathComponent()
-        .appendingPathComponent("lidless-bridge")
+        .appendingPathComponent("overnight-bridge")
 
     private final class BundleMarker {}
 
@@ -68,7 +68,7 @@ struct BridgeBinaryTests {
     @Test("App not running → prints nothing, exits 0, fast")
     func appNotRunning() async throws {
         let dir = try UnixSocketTests.TempDir(); defer { dir.cleanup() }
-        let r = try await Self.runBridge(stdin: preToolUse, environment: ["LIDLESS_SOCKET": dir.socketPath])
+        let r = try await Self.runBridge(stdin: preToolUse, environment: ["OVERNIGHT_SOCKET": dir.socketPath])
         #expect(r.exitCode == 0)
         #expect(r.stdout.isEmpty)
         #expect(r.stderr.isEmpty)
@@ -83,7 +83,7 @@ struct BridgeBinaryTests {
         }
         try server.start(); defer { server.stop() }
 
-        let r = try await Self.runBridge(stdin: preToolUse, environment: ["LIDLESS_SOCKET": dir.socketPath])
+        let r = try await Self.runBridge(stdin: preToolUse, environment: ["OVERNIGHT_SOCKET": dir.socketPath])
 
         #expect(r.exitCode == 0)
         let json = try #require(JSONSerialization.jsonObject(with: Data(r.stdout.utf8)) as? [String: Any])
@@ -111,7 +111,7 @@ struct BridgeBinaryTests {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", command]
-        process.environment = ["LIDLESS_SOCKET": dir.socketPath, "PATH": "/usr/bin:/bin"]
+        process.environment = ["OVERNIGHT_SOCKET": dir.socketPath, "PATH": "/usr/bin:/bin"]
         let input = Pipe(), output = Pipe()
         process.standardInput = input
         process.standardOutput = output
@@ -141,7 +141,7 @@ struct BridgeBinaryTests {
         try server.start(); defer { server.stop() }
 
         let stop = #"{"session_id":"s1","hook_event_name":"Stop"}"#
-        let r = try await Self.runBridge(stdin: stop, environment: ["LIDLESS_SOCKET": dir.socketPath])
+        let r = try await Self.runBridge(stdin: stop, environment: ["OVERNIGHT_SOCKET": dir.socketPath])
 
         #expect(r.exitCode == 0)
         #expect(r.stdout.isEmpty)
@@ -158,7 +158,7 @@ struct BridgeBinaryTests {
         }
         try server.start(); defer { server.stop() }
 
-        let r = try await Self.runBridge(stdin: stdin, environment: ["LIDLESS_SOCKET": dir.socketPath])
+        let r = try await Self.runBridge(stdin: stdin, environment: ["OVERNIGHT_SOCKET": dir.socketPath])
 
         #expect(r.exitCode == 0)
         #expect(r.stdout.isEmpty)
@@ -176,7 +176,7 @@ struct BridgeBinaryTests {
         try server.start(); defer { server.stop() }
 
         let r = try await Self.runBridge(stdin: preToolUse, arguments: ["--timeout", "0.3"],
-                                         environment: ["LIDLESS_SOCKET": dir.socketPath])
+                                         environment: ["OVERNIGHT_SOCKET": dir.socketPath])
 
         #expect(r.exitCode == 0)
         #expect(r.stdout.isEmpty)
@@ -195,7 +195,7 @@ struct BridgeBinaryTests {
 
         let huge = String(repeating: "x", count: 2_000_000)
         let stdin = #"{"session_id":"big","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"cat log"},"tool_response":{"stdout":"\#(huge)"}}"#
-        let r = try await Self.runBridge(stdin: stdin, environment: ["LIDLESS_SOCKET": dir.socketPath])
+        let r = try await Self.runBridge(stdin: stdin, environment: ["OVERNIGHT_SOCKET": dir.socketPath])
 
         #expect(r.exitCode == 0)
         let payload = try #require(received.get())
@@ -205,7 +205,7 @@ struct BridgeBinaryTests {
         #expect(payload.utf8.count <= BridgeRunner.maxPayloadBytes)
     }
 
-    @Test("--socket beats LIDLESS_SOCKET")
+    @Test("--socket beats OVERNIGHT_SOCKET")
     func flagBeatsEnv() async throws {
         let dir = try UnixSocketTests.TempDir(); defer { dir.cleanup() }
         let server = UnixSocketServer(path: dir.socketPath) { request in
@@ -214,11 +214,11 @@ struct BridgeBinaryTests {
         try server.start(); defer { server.stop() }
 
         let r = try await Self.runBridge(stdin: preToolUse, arguments: ["--socket", dir.socketPath],
-                                         environment: ["LIDLESS_SOCKET": dir.url.appendingPathComponent("dead.sock").path])
+                                         environment: ["OVERNIGHT_SOCKET": dir.url.appendingPathComponent("dead.sock").path])
         #expect(r.stdout.contains(#""permissionDecision":"ask""#))
     }
 
-    @Test("With no flag or env, uses ~/Library/Application Support/Lidless/bridge.sock")
+    @Test("With no flag or env, uses ~/Library/Application Support/Overnight/bridge.sock")
     func defaultSocketUnderHome() async throws {
         // Short base path: real Unix socket paths are limited to 103 bytes.
         let home = URL(fileURLWithPath: "/tmp").appendingPathComponent("llh-\(UUID().uuidString.prefix(6))")

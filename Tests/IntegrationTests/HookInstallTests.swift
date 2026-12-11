@@ -1,15 +1,15 @@
 import Foundation
 import Testing
-@testable import LidlessCore
-import LidlessTestSupport
+@testable import OvernightCore
+import OvernightTestSupport
 
-/// The real `lidless` binary installs the real `lidless-bridge` into a settings file,
+/// The real `overnight` binary installs the real `overnight-bridge` into a settings file,
 /// and the command it wrote actually works when run the way Claude Code runs hooks.
 @Suite("Integration: hook install")
 struct HookInstallTests {
 
     static let products = BridgeBinaryTests.binary.deletingLastPathComponent()
-    static let lidless = products.appendingPathComponent("lidless")
+    static let overnight = products.appendingPathComponent("overnight")
 
     final class Sandbox {
         let url: URL
@@ -19,9 +19,9 @@ struct HookInstallTests {
         init() throws {
             let fm = FileManager.default
             url = fm.temporaryDirectory.appendingPathComponent("lli-\(UUID().uuidString)")
-            let bridgeDir = url.appendingPathComponent("Application Support/Lidless")
+            let bridgeDir = url.appendingPathComponent("Application Support/Overnight")
             try fm.createDirectory(at: bridgeDir, withIntermediateDirectories: true)
-            bridge = bridgeDir.appendingPathComponent("lidless-bridge").path
+            bridge = bridgeDir.appendingPathComponent("overnight-bridge").path
             try fm.copyItem(atPath: BridgeBinaryTests.binary.path, toPath: bridge)
             settings = url.appendingPathComponent(".claude/settings.json").path
         }
@@ -62,15 +62,15 @@ struct HookInstallTests {
         return try #require(hook["command"] as? String)
     }
 
-    @Test("The lidless binary was built")
+    @Test("The overnight binary was built")
     func binaryExists() {
-        #expect(FileManager.default.isExecutableFile(atPath: Self.lidless.path))
+        #expect(FileManager.default.isExecutableFile(atPath: Self.overnight.path))
     }
 
     @Test("Installed PreToolUse command runs the bridge through the shell and reaches the app")
     func installedCommandWorks() async throws {
         let box = try Sandbox()
-        let install = try await Self.run(Self.lidless.path,
+        let install = try await Self.run(Self.overnight.path,
                                          ["hooks", "install", "--bridge", box.bridge, "--settings", box.settings])
         #expect(install.code == 0, "\(install.err)")
 
@@ -85,13 +85,13 @@ struct HookInstallTests {
 
         let event = #"{"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}"#
         let r = try await Self.run("/bin/sh", ["-c", command], stdin: event,
-                                   environment: ["LIDLESS_SOCKET": dir.socketPath])
+                                   environment: ["OVERNIGHT_SOCKET": dir.socketPath])
         #expect(r.code == 0)
         #expect(r.out.contains(#""permissionDecision":"deny""#))
         #expect(r.out.contains("via shell"))
     }
 
-    @Test("Default bridge is the one next to lidless; status and uninstall round-trip")
+    @Test("Default bridge is the one next to overnight; status and uninstall round-trip")
     func defaultsAndRoundTrip() async throws {
         let box = try Sandbox()
         try FileManager.default.createDirectory(atPath: (box.settings as NSString).deletingLastPathComponent,
@@ -99,15 +99,15 @@ struct HookInstallTests {
         try #"{"model":"opus"}"#.write(toFile: box.settings, atomically: true, encoding: .utf8)
         let env = ["HOME": box.url.path]
 
-        let install = try await Self.run(Self.lidless.path, ["hooks", "install"], environment: env)
+        let install = try await Self.run(Self.overnight.path, ["hooks", "install"], environment: env)
         #expect(install.code == 0, "\(install.err)")
         let expected = try HookInstaller.command(forBridge: BridgeBinaryTests.binary.path)
         #expect(try hookCommand(box.settings, "Stop") == expected)
 
-        let status = try await Self.run(Self.lidless.path, ["hooks", "status"], environment: env)
+        let status = try await Self.run(Self.overnight.path, ["hooks", "status"], environment: env)
         #expect(status.out.hasPrefix("Installed"))
 
-        let uninstall = try await Self.run(Self.lidless.path, ["hooks", "uninstall"], environment: env)
+        let uninstall = try await Self.run(Self.overnight.path, ["hooks", "uninstall"], environment: env)
         #expect(uninstall.code == 0)
         let after = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: box.settings)))
                                  as? [String: Any])
@@ -121,7 +121,7 @@ struct HookInstallTests {
                                                 withIntermediateDirectories: true)
         try "{oops".write(toFile: box.settings, atomically: true, encoding: .utf8)
 
-        let r = try await Self.run(Self.lidless.path,
+        let r = try await Self.run(Self.overnight.path,
                                    ["hooks", "install", "--bridge", box.bridge, "--settings", box.settings])
         #expect(r.code == 1)
         #expect(r.err.contains("not valid JSON"))

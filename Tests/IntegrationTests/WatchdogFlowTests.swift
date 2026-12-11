@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-@testable import LidlessCore
-import LidlessTestSupport
+@testable import OvernightCore
+import OvernightTestSupport
 
 /// App side (policy → heartbeat planner) and helper side (service → watchdog → sleep control),
 /// talking through the real JSON messages, driven by a fake clock through simulated hours.

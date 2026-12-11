@@ -1,13 +1,13 @@
 import Foundation
 import Testing
-@testable import LidlessCore
+@testable import OvernightCore
 
-/// Runs the real `lidless-helper` the wrong way (as a normal user, unsigned):
+/// Runs the real `overnight-helper` the wrong way (as a normal user, unsigned):
 /// it must refuse, explain, and change nothing.
-@Suite("Integration: lidless-helper binary")
+@Suite("Integration: overnight-helper binary")
 struct HelperBinaryTests {
 
-    static let helper = BridgeBinaryTests.binary.deletingLastPathComponent().appendingPathComponent("lidless-helper")
+    static let helper = BridgeBinaryTests.binary.deletingLastPathComponent().appendingPathComponent("overnight-helper")
 
     private func sleepDisabled() async throws -> Bool? {
         let r = try await HookInstallTests.run("/usr/bin/pmset", ["-g"])
