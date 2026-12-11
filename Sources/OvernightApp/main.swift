@@ -9,14 +9,14 @@ import OvernightSystem
 let arguments = Array(CommandLine.arguments.dropFirst())
 
 if AppCommands.isCommand(arguments) {
-    // Only trust a helper signed by the same team as this app (identifier-only for unsigned
-    // dev builds, which the helper rejects anyway).
+    // Only trust a helper signed by the same team as this app (by app ID for the free,
+    // ad-hoc signed download, which has no team).
     let team = CodeSigningIdentity.current()?.teamID
     let helperRequirement = (try? CodeRequirement.make(identifier: HelperIdentity.helperIdentifier, teamID: team))
         ?? #"identifier "tech.tushargirdhar.overnight.helper""#
 
     let commands = AppCommands(
-        installer: SMAppServiceInstaller(),
+        installer: HelperInstallers.make(teamID: team, bundlePath: Bundle.main.bundlePath),
         helper: HelperXPCClient(serverRequirement: helperRequirement),
         sleep: { try? await Task.sleep(for: $0) },
         now: { .now },

@@ -77,7 +77,10 @@ final class AppModel: ObservableObject {
     private let phoneSetup: PhoneSetup
     private var phoneTask: Task<Void, Never>?
     private let network = NetworkMonitor()
-    private let installer = SMAppServiceInstaller()
+    private let installer = HelperInstallers.make(teamID: CodeSigningIdentity.current()?.teamID,
+                                                  bundlePath: Bundle.main.bundlePath)
+    /// Set when the app runs from a temporary copy (opened in Downloads).
+    private let locationProblem = AppLocation.problem(bundlePath: Bundle.main.bundlePath)
     private var server: UnixSocketServer?
     private var loop: Task<Void, Never>?
     private let home = NSHomeDirectory()
@@ -158,6 +161,7 @@ final class AppModel: ObservableObject {
         applyNtfy()
 
         startServer()
+        if let locationProblem { problem = locationProblem }
         refreshStatuses()
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -197,6 +201,7 @@ final class AppModel: ObservableObject {
     // MARK: - Menu actions
 
     func installHooks() {
+        if let locationProblem { problem = locationProblem; return }
         do {
             _ = try settingsFile.installHooks(bridgePath: bridgePath)
             problem = nil
@@ -214,6 +219,7 @@ final class AppModel: ObservableObject {
     static let codexTrustNotice = "Codex: approve Overnight's hooks once, in Codex → Settings → Hooks (or /hooks in the terminal)."
 
     func installCodexHooks() {
+        if let locationProblem { problem = locationProblem; return }
         do {
             _ = try codexFile.installHooks(bridgePath: bridgePath)
             problem = nil
@@ -233,7 +239,14 @@ final class AppModel: ObservableObject {
     func dismissNotice() { notice = nil }
 
     func installHelper() {
-        try? installer.register()
+        if let locationProblem { problem = locationProblem; return }
+        do {
+            try installer.register()
+        } catch let failure as PasswordHelperInstaller.Failure {
+            problem = failure.message
+        } catch {
+            // SMAppService throws while it waits for approval: the status says what's next.
+        }
         if installer.status == .requiresApproval { installer.openApprovalSettings() }
         refreshStatuses()
     }

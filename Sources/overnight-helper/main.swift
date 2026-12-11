@@ -22,12 +22,14 @@ let service = HelperService(control: PmsetSleepControl(), now: { .now }, safety:
 service.start()   // restores sleep, in case a previous helper crashed while holding it off
 
 let server = HelperXPCServer(listener: NSXPCListener(machServiceName: HelperIdentity.machServiceName),
-                             clientRequirement: requirement) { service.handle($0) }
+                             clientRequirement: requirement) { @Sendable request in service.handle(request) }
 server.resume()
 
+// Handlers run on background queues, so they must not be tied to the main thread: top-level
+// code is main-actor isolated in Swift 6, and a newer runtime crashes the helper otherwise.
 let ticker = DispatchSource.makeTimerSource(queue: .global())
 ticker.schedule(deadline: .now() + .seconds(5), repeating: .seconds(Int(HelperStartup.tickInterval.components.seconds)))
-ticker.setEventHandler { service.tick() }
+ticker.setEventHandler { @Sendable in service.tick() }
 ticker.resume()
 
 // launchd stops us with SIGTERM: restore sleep first.

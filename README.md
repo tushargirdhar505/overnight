@@ -21,8 +21,28 @@ are stuck, finished, or offline.
   "back online" after a network drop, and a "While you were away" summary when you return.
 - **Optional ntfy** for alerts, and a Settings window for every limit.
 
-Requires macOS 15 or later. Open source under the [MIT License](LICENSE). Early days: for now
-you build it yourself (see [Build and install the app](#build-and-install-the-app)).
+Requires macOS 15 or later. Open source under the [MIT License](LICENSE).
+
+## Install the download
+
+The download is free and isn't notarized by Apple (that needs a paid developer account),
+so macOS warns once:
+
+1. Unzip **Overnight.zip** and **drag Overnight.app into Applications**. (Opened from Downloads,
+   macOS runs a temporary copy and Overnight will ask you to move it.)
+2. Open it. macOS says *"Overnight" Not Opened*: click **Done**.
+3. **System Settings → Privacy & Security**, scroll down, **Open Anyway**, then **Open**.
+4. Overnight menu → **Install helper…** and enter your Mac password. The helper is copied to
+   `/Library/PrivilegedHelperTools` and runs as a launchd daemon.
+5. **Connect to Claude Code** (and **Connect to Codex** if you use it).
+
+The download is signed "ad hoc" (no developer name in it), so the helper recognises the app by
+its app ID rather than by a developer team. The helper can only keep the Mac awake or let it
+sleep, and still refuses on low battery or heat. For the stronger team check, build it yourself
+with your own (free) Apple Development certificate.
+
+To remove everything, run `/Applications/Overnight.app/Contents/MacOS/Overnight helper uninstall`
+in Terminal (it asks for your password), then delete the app.
 
 ## Privacy
 
