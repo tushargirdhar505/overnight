@@ -103,3 +103,31 @@ describe("install steps fit the .dmg", () => {
     expect(install).not.toContain("unzip");
   });
 });
+
+describe("the laptop is the real video, with Overnight on its screen", () => {
+  const laptop = readFileSync(join(root, "components/Laptop.tsx"), "utf8");
+  const files = ["lid-open.mp4", "lid-close.mp4", "lid-closed.jpg", "lid-open.jpg"];
+
+  it.each(files)("uses /video/%s, which ships and stays small", (name) => {
+    expect(laptop).toContain(`/video/${name}`);
+    const size = statSync(join(root, "public/video", name)).size;
+    expect(size).toBeLessThan(1_000_000);
+  });
+
+  it("no longer draws the old flat laptop", () => {
+    expect(laptop).not.toContain("clip-path:polygon");
+  });
+
+  it("puts its own screen over the video's, not the video's desktop", () => {
+    // The open frame's screen measured in the 1280×720 video: x 293–987, y 54–453.
+    expect(laptop).toMatch(/left:\s*"22\.9%"/);
+    expect(laptop).toMatch(/top:\s*"7\.5%"/);
+    expect(laptop).toMatch(/width:\s*"54\.3%"/);
+    expect(laptop).toMatch(/height:\s*"55\.4%"/);
+    expect(laptop).toContain("claude");
+  });
+
+  it("has no sound", () => {
+    expect(laptop).toContain("muted");
+  });
+});

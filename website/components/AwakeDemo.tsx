@@ -102,7 +102,7 @@ export function AwakeDemo() {
           </div>
 
           <div className={`relative flex flex-col items-center justify-center gap-10 px-6 py-14 transition-colors duration-700 ${result.awake ? "bg-paper-2" : "bg-[#d9d7d1]"}`}>
-            <Laptop closed={lidClosed} awake={result.awake} className="max-w-[340px]" />
+            <Laptop closed={lidClosed} awake={result.awake} className="max-w-[460px]" />
             <div className="min-h-[110px] text-center" aria-live="polite">
               <AnimatePresence mode="wait">
                 <motion.div

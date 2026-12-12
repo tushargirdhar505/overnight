@@ -9,10 +9,12 @@ import { Laptop } from "./Laptop";
 
 // The hero scene loops through a night in four beats.
 const beats = [
-  { closed: false, chip: "Claude · api-server · working", phone: null },
-  { closed: true, chip: "Lid closed · still awake · 81%", phone: null },
-  { closed: true, chip: "Lid closed · still awake · 74%", phone: "ask" },
-  { closed: true, chip: "Lid closed · still awake · 74%", phone: "allowed" },
+  // The open beat includes the lid opening (2.8 s of video) and time to read the screen;
+  // the first closed beat is mostly the lid shutting.
+  { closed: false, chip: "Claude · api-server · working", phone: null, ms: 6200 },
+  { closed: true, chip: "Lid closed · still awake · 81%", phone: null, ms: 3600 },
+  { closed: true, chip: "Lid closed · still awake · 74%", phone: "ask", ms: 2800 },
+  { closed: true, chip: "Lid closed · still awake · 74%", phone: "allowed", ms: 2800 },
 ] as const;
 
 export function Hero() {
@@ -20,9 +22,9 @@ export function Hero() {
   const [beat, setBeat] = useState(0);
   useEffect(() => {
     if (reduce) return;
-    const t = setInterval(() => setBeat((b) => (b + 1) % beats.length), 2600);
-    return () => clearInterval(t);
-  }, [reduce]);
+    const t = setTimeout(() => setBeat((b) => (b + 1) % beats.length), beats[beat].ms);
+    return () => clearTimeout(t);
+  }, [reduce, beat]);
   const b = beats[reduce ? 2 : beat];
 
   return (
@@ -115,11 +117,11 @@ export function Hero() {
         initial={reduce ? false : { opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 1, duration: 1, ease: [0.22, 1, 0.36, 1] }}
-        className="relative mx-auto mt-20 max-w-[760px]"
+        className="relative mx-auto mt-20 max-w-[820px]"
         aria-label="Animation: the MacBook lid closes, the agent keeps working, and an approval arrives on the phone"
         role="img"
       >
-        <div className="relative rounded-[32px] border border-line bg-card/60 px-6 pt-14 pb-16 backdrop-blur-sm sm:px-16">
+        <div className="relative rounded-[32px] border border-line bg-card/60 px-4 pt-16 pb-14 backdrop-blur-sm sm:px-10">
           <AnimatePresence mode="wait">
             <motion.div
               key={b.chip}
